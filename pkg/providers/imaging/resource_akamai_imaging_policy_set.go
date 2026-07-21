@@ -31,6 +31,12 @@ func resourceImagingPolicySet() *schema.Resource {
 				ForceNew:         true,
 				DiffSuppressFunc: diffSuppressPolicySetContract,
 			},
+			"environments": {
+				Type:        schema.TypeList,
+				Computed:    true,
+				Description: "The environments associated with the Policy Set",
+				Elem:        &schema.Schema{Type: schema.TypeString},
+			},
 			"name": {
 				Type:        schema.TypeString,
 				Required:    true,
@@ -147,9 +153,10 @@ func resourceImagingPolicySetRead(ctx context.Context, rd *schema.ResourceData, 
 	}
 
 	attrs := map[string]interface{}{
-		"name":   policySet.Name,
-		"region": policySet.Region,
-		"type":   policySet.Type,
+		"environments": policySet.Environments,
+		"name":         policySet.Name,
+		"region":       policySet.Region,
+		"type":         policySet.Type,
 	}
 	if err = tf.SetAttrs(rd, attrs); err != nil {
 		return diag.FromErr(err)

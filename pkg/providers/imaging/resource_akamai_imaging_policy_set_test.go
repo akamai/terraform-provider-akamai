@@ -80,7 +80,13 @@ func TestResourceImagingPolicySet(t *testing.T) {
 	}{
 		"ok create": {
 			init: func(m *imaging.Mock) {
-				createdPolicySet := &imaging.PolicySet{Name: policySetName, ID: policySetID, Region: imaging.Region(EMEA), Type: mediaType}
+				createdPolicySet := &imaging.PolicySet{
+					Name:         policySetName,
+					ID:           policySetID,
+					Region:       imaging.Region(EMEA),
+					Type:         mediaType,
+					Environments: []string{"env1", "env2"},
+				}
 
 				// create
 				expectPolicySetCreation(m, contractID, policySetName, EMEA, mediaType, createdPolicySet, nil)
@@ -101,6 +107,9 @@ func TestResourceImagingPolicySet(t *testing.T) {
 					Config: testutils.LoadFixtureStringf(t, "%s/lifecycle/create.tf", testDir),
 					Check: resource.ComposeTestCheckFunc(
 						resource.TestCheckResourceAttr("akamai_imaging_policy_set.test_image_set", "id", "testID"),
+						resource.TestCheckResourceAttr("akamai_imaging_policy_set.test_image_set", "environments.#", "2"),
+						resource.TestCheckResourceAttr("akamai_imaging_policy_set.test_image_set", "environments.0", "env1"),
+						resource.TestCheckResourceAttr("akamai_imaging_policy_set.test_image_set", "environments.1", "env2"),
 						resource.TestCheckResourceAttr("akamai_imaging_policy_set.test_image_set", "name", "test_policy_set"),
 						resource.TestCheckResourceAttr("akamai_imaging_policy_set.test_image_set", "region", string(imaging.RegionEMEA)),
 						resource.TestCheckResourceAttr("akamai_imaging_policy_set.test_image_set", "type", string(imaging.TypeImage)),
@@ -133,6 +142,7 @@ func TestResourceImagingPolicySet(t *testing.T) {
 					Config: testutils.LoadFixtureStringf(t, "%s/suppress_contract_prefix/create.tf", testDir),
 					Check: resource.ComposeTestCheckFunc(
 						resource.TestCheckResourceAttr("akamai_imaging_policy_set.test_image_set", "id", "testID"),
+						resource.TestCheckResourceAttr("akamai_imaging_policy_set.test_image_set", "environments.#", "0"),
 						resource.TestCheckResourceAttr("akamai_imaging_policy_set.test_image_set", "name", "test_policy_set"),
 						resource.TestCheckResourceAttr("akamai_imaging_policy_set.test_image_set", "region", string(imaging.RegionEMEA)),
 						resource.TestCheckResourceAttr("akamai_imaging_policy_set.test_image_set", "type", string(imaging.TypeImage)),

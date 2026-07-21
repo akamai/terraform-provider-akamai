@@ -169,6 +169,16 @@
 
 
 
+* Image and Video Manager
+  * Added the `environments` attribute to the `akamai_imaging_policy_set` resource.
+
+
+
+
+
+
+
+
 
 
 
