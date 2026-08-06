@@ -147,6 +147,45 @@
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+* Edgeworkers
+  * Added `akamai_edgeworkers_environments` data source to list environments where an EdgeWorker is attached.
+  * Added `akamai_edgeworkers_environment_edgeworker_locations` data source to list ruleset locations where an EdgeWorker is configured within a specific environment version.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 * Cloud Certificates (Beta)
   * Surfaced additional backend validation warnings (e.g. an expired certificate on `akamai_cloudcertificates_lineage` refresh, a staging activation skipped during promotion, a partial `MULTIPLE_STACK` activation, or lineage fields updated from an uploaded certificate) as Terraform diagnostics in the `akamai_cloudcertificates_lineage`/`akamai_cloudcertificates_activation`/`akamai_cloudcertificates_upload` resources and the `akamai_cloudcertificates_lineage` data source.
 
