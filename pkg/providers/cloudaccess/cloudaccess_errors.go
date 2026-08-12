@@ -9,6 +9,6 @@ var (
 	ErrCloudAccessKeys = errors.New("cloud access keys")
 	// ErrCloudAccessKeyVersions is returned when operation on cloud access key versions fails
 	ErrCloudAccessKeyVersions = errors.New("cloud access key versions")
-	// ErrCloudAccessKeyProperties is returned when operation on cloud access key properties fails
-	ErrCloudAccessKeyProperties = errors.New("cloud access key properties")
+	// ErrCloudAccessKeyAssociations is returned when operation on cloud access key associations fails
+	ErrCloudAccessKeyAssociations = errors.New("cloud access key associations")
 )

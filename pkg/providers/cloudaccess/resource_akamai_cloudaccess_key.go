@@ -38,11 +38,11 @@ var (
 )
 
 const (
-	readError                = "could not read access key from API"
-	creationKeyFailed        = "access key creation failed"
-	creationKeyVersionFailed = "access key version creation failed"
-	assignedToPropertyError  = "cannot delete version: %d of access key %d assigned to property"
-	diagErrAccessKeyNotFound = "cannot find access key: %d"
+	readError                    = "could not read access key from API"
+	creationKeyFailed            = "access key creation failed"
+	creationKeyVersionFailed     = "access key version creation failed"
+	deletionWithAssociationError = "cannot delete version: %d of access key %d assigned to property or environment"
+	diagErrAccessKeyNotFound     = "cannot find access key: %d"
 )
 
 // KeyResource represents akamai_cloudaccess_key resource
@@ -712,26 +712,26 @@ func (r *KeyResource) deleteVersion(ctx context.Context, oldState *KeyResourceMo
 	var versionsToDelete []int64
 	if deleteCredentialsA {
 		versionToDelete := oldStateCredA.Version.ValueInt64()
-		hasProperty, diags := isVersionAssignedToProperty(ctx, client, oldState.AccessKeyUID.ValueInt64(), versionToDelete)
+		hasAssociation, diags := hasVersionAssociation(ctx, client, oldState.AccessKeyUID.ValueInt64(), versionToDelete)
 		if diags.HasError() {
 			resp.Diagnostics.Append(diags...)
 			return diags
 		}
-		if hasProperty {
-			resp.Diagnostics.AddError("version assigned to property error", fmt.Sprintf(assignedToPropertyError, versionToDelete, oldState.AccessKeyUID.ValueInt64()))
+		if hasAssociation {
+			resp.Diagnostics.AddError("version deletion with association error", fmt.Sprintf(deletionWithAssociationError, versionToDelete, oldState.AccessKeyUID.ValueInt64()))
 			return diags
 		}
 		versionsToDelete = append(versionsToDelete, versionToDelete)
 	}
 	if deleteCredentialsB {
 		versionToDelete := oldStateCredB.Version.ValueInt64()
-		hasProperty, diags := isVersionAssignedToProperty(ctx, client, oldState.AccessKeyUID.ValueInt64(), versionToDelete)
+		hasAssociation, diags := hasVersionAssociation(ctx, client, oldState.AccessKeyUID.ValueInt64(), versionToDelete)
 		if diags.HasError() {
 			resp.Diagnostics.Append(diags...)
 			return diags
 		}
-		if hasProperty {
-			resp.Diagnostics.AddError("version assigned to property error", fmt.Sprintf(assignedToPropertyError, versionToDelete, oldState.AccessKeyUID.ValueInt64()))
+		if hasAssociation {
+			resp.Diagnostics.AddError("version deletion with association error", fmt.Sprintf(deletionWithAssociationError, versionToDelete, oldState.AccessKeyUID.ValueInt64()))
 			return diags
 		}
 		versionsToDelete = append(versionsToDelete, versionToDelete)
@@ -977,19 +977,21 @@ func (r *KeyResource) updateAccessKey(ctx context.Context, plan *KeyResourceMode
 	return diags
 }
 
-func isVersionAssignedToProperty(ctx context.Context, client cloudaccess.CloudAccess, accessKeyUID int64, version int64) (bool, diag.Diagnostics) {
+func hasVersionAssociation(ctx context.Context, client cloudaccess.CloudAccess, accessKeyUID int64, version int64) (bool, diag.Diagnostics) {
 	var diags diag.Diagnostics
-	properties, err := client.LookupProperties(ctx, cloudaccess.LookupPropertiesRequest{
+	associations, err := client.GetAccessKeyVersionAssociations(ctx, cloudaccess.GetAccessKeyVersionAssociationsRequest{
 		AccessKeyUID: accessKeyUID,
 		Version:      version,
 	})
 	if err != nil {
-		diags.AddError("lookup properties failed ", err.Error())
-		// As list of properties cannot be fetched this action should be blocked
+		diags.AddError("get access key version associations failed", err.Error())
+		// As associations cannot be fetched this action should be blocked
 		return false, diags
 	}
-	if len(properties.Properties) > 0 {
-		return true, diags
+	for _, assoc := range associations.Associations {
+		if len(assoc.Properties) > 0 || len(assoc.Environments) > 0 {
+			return true, diags
+		}
 	}
 	return false, diags
 }
@@ -1018,13 +1020,13 @@ func (r *KeyResource) Delete(ctx context.Context, req resource.DeleteRequest, re
 		return
 	}
 	for _, version := range versions.AccessKeyVersions {
-		hasProperty, diags := isVersionAssignedToProperty(ctx, client, oldState.AccessKeyUID.ValueInt64(), version.Version)
+		hasAssociation, diags := hasVersionAssociation(ctx, client, oldState.AccessKeyUID.ValueInt64(), version.Version)
 		if diags.HasError() {
 			resp.Diagnostics.Append(diags...)
 			return
 		}
-		if hasProperty {
-			resp.Diagnostics.AddError("version assigned to property error", fmt.Sprintf(assignedToPropertyError, version.Version, oldState.AccessKeyUID.ValueInt64()))
+		if hasAssociation {
+			resp.Diagnostics.AddError("version deletion with association error", fmt.Sprintf(deletionWithAssociationError, version.Version, oldState.AccessKeyUID.ValueInt64()))
 			return
 		}
 	}

@@ -4,6 +4,9 @@
 
 #### BREAKING CHANGES:
 
+* Cloud Access
+  * Removed the `akamai_cloudaccess_key_properties` data source. Use the `akamai_cloudaccess_key_version_associations` instead, which provides the same property data along with Delivery Manager environment associations.
+
 
 
 
@@ -97,6 +100,11 @@
 
 
 
+* Cloud Access
+    * Added `akamai_cloudaccess_key_version_associations` data source that returns usage associations for a specific access key version, including both Property Manager properties and Delivery Manager environments.
+    * Updated the delete flow for the `akamai_cloudaccess_key` resource to check associations across both Property Manager properties and Delivery Manager environments before allowing version deletion.
+
+
 
 
 
@@ -119,6 +127,12 @@
     * `akamai_eaa_ca_certificate` to manage EAA CA certificates.
     * `akamai_eaa_connector` to manage EAA connectors.
     * `akamai_eaa_custom_app_certificate` to manage EAA custom app certificate
+
+
+
+
+
+
 
 
 
