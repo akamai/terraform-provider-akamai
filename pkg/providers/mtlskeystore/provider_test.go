@@ -20,6 +20,11 @@ type (
 		pollingInterval time.Duration
 		pollingTimeout  time.Duration
 	}
+
+	CustomAkamaiPollingSubprovider struct {
+		Subprovider
+		pollingInterval time.Duration
+	}
 )
 
 func NewCustomPollingSubprovider(pollingInterval, pollingTimeout time.Duration) *CustomPollingSubprovider {
@@ -29,11 +34,33 @@ func NewCustomPollingSubprovider(pollingInterval, pollingTimeout time.Duration) 
 	}
 }
 
+func NewCustomAkamaiPollingSubprovider(pollingInterval time.Duration) *CustomAkamaiPollingSubprovider {
+	return &CustomAkamaiPollingSubprovider{
+		pollingInterval: pollingInterval,
+	}
+}
+
 func (p *CustomPollingSubprovider) FrameworkResources() []func() resource.Resource {
 	return []func() resource.Resource{
 		NewClientCertificateAkamaiResource,
 		NewClientCertificateThirdPartyResource,
 		NewClientCertificateUploadResourceCustomPolling(p.pollingInterval, p.pollingTimeout),
+	}
+}
+
+func (p *CustomAkamaiPollingSubprovider) FrameworkResources() []func() resource.Resource {
+	return []func() resource.Resource{
+		NewClientCertificateAkamaiResourceCustomPolling(p.pollingInterval),
+		NewClientCertificateThirdPartyResource,
+		NewClientCertificateUploadResource,
+	}
+}
+
+func NewClientCertificateAkamaiResourceCustomPolling(pollingInterval time.Duration) func() resource.Resource {
+	return func() resource.Resource {
+		return &clientCertificateAkamaiResource{
+			pollingInterval: pollingInterval,
+		}
 	}
 }
 

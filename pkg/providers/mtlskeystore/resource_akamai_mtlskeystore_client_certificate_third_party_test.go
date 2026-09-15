@@ -580,7 +580,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testData)
 				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
 				// Delete
-				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v1")
 			},
 			mockCreateData: testOneVersion(),
@@ -603,7 +603,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testData)
 				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
 				// Delete
-				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v1")
 			},
 			mockCreateData: testOneVersion(),
@@ -628,7 +628,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testData)
 				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
 				// Delete
-				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v1")
 				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v2")
 			},
@@ -663,7 +663,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testUpdateData)
 				mockListClientCertificateVersions(t, m, testUpdateData.versions, testUpdateData.certificateID)
 				// Delete
-				mockListClientCertificateVersions(t, m, testUpdateData.versions, testUpdateData.certificateID)
+				mockListClientCertificateVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, testUpdateData.versions, testUpdateData.certificateID, "v1")
 			},
 			mockCreateData: testOneVersion(),
@@ -702,7 +702,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testUpdateData).Twice()
 				mockListClientCertificateVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				// Delete
-				mockListClientCertificateVersions(t, m, testUpdateData.versions, testUpdateData.certificateID)
+				mockListClientCertificateVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, testUpdateData.versions, testUpdateData.certificateID, "v1")
 			},
 			mockCreateData: testOneVersion(),
@@ -741,7 +741,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testUpdateData)
 				mockListClientCertificateVersions(t, m, testUpdateData.versions, testUpdateData.certificateID)
 				// Delete
-				mockListClientCertificateVersions(t, m, testUpdateData.versions, testUpdateData.certificateID)
+				mockListClientCertificateVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, testUpdateData.versions, testUpdateData.certificateID, "v1")
 			},
 			mockCreateData: testOneVersion(),
@@ -837,7 +837,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testCreateData)
 				mockListClientCertificateVersions(t, m, newVersions, testCreateData.certificateID)
 				// Delete
-				mockListClientCertificateVersions(t, m, newVersions, testCreateData.certificateID)
+				mockListClientCertificateVersions(t, m, newVersions, testCreateData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, newVersions, testCreateData.certificateID, "v1")
 				mockDeleteClientCertificateVersion(m, newVersions, testCreateData.certificateID, "v2")
 				mockDeleteClientCertificateVersion(m, newVersions, testCreateData.certificateID, "v3")
@@ -911,7 +911,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testCreateData).Twice()
 				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
 				// Update (delete version)
-				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
+				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Times(3)
 				mockDeleteClientCertificateVersion(m, testCreateData.versions, testCreateData.certificateID, "v2")
 				// Modify update test data so the custom subject is returned.
 				testUpdateData.subject = "/C=US/O=Akamai Technologies, Inc./OU=Akamai mTLS/CN=test-certificate/"
@@ -921,7 +921,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testUpdateData)
 				mockListClientCertificateVersions(t, m, testUpdateData.versions, testUpdateData.certificateID)
 				// Delete
-				mockListClientCertificateVersions(t, m, testUpdateData.versions, testUpdateData.certificateID)
+				mockListClientCertificateVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, testUpdateData.versions, testUpdateData.certificateID, "v1")
 			},
 			mockCreateData: testTwoVersionsWithOptionalParams(),
@@ -981,7 +981,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testCreateData).Twice()
 				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
 				// Update (delete version + add new version)
-				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
+				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Times(3)
 				mockDeleteClientCertificateVersion(m, testCreateData.versions, testCreateData.certificateID, "v2")
 				mockRotateClientCertificateVersion(t, m, newVersions, testCreateData.certificateID, "v3")
 				mockGetClientCertificate(t, m, testCreateData)
@@ -990,7 +990,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testCreateData)
 				mockListClientCertificateVersions(t, m, newVersions, testCreateData.certificateID)
 				// Delete
-				mockListClientCertificateVersions(t, m, newVersions, testCreateData.certificateID)
+				mockListClientCertificateVersions(t, m, newVersions, testCreateData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, newVersions, testCreateData.certificateID, "v1")
 				mockDeleteClientCertificateVersion(m, newVersions, testCreateData.certificateID, "v3")
 			},
@@ -1094,7 +1094,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testCreateData).Twice()
 				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
 				// Update (delete all versions + add new versions)
-				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
+				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Times(3)
 				mockDeleteClientCertificateVersion(m, testCreateData.versions, testCreateData.certificateID, "v2")
 				mockRotateClientCertificateVersion(t, m, newVersions, testCreateData.certificateID, "v3")
 				mockDeleteClientCertificateVersion(m, testCreateData.versions, testCreateData.certificateID, "v1")
@@ -1105,7 +1105,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testCreateData)
 				mockListClientCertificateVersions(t, m, newVersions, testCreateData.certificateID)
 				// Delete
-				mockListClientCertificateVersions(t, m, newVersions, testCreateData.certificateID)
+				mockListClientCertificateVersions(t, m, newVersions, testCreateData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, newVersions, testCreateData.certificateID, "v3")
 				mockDeleteClientCertificateVersion(m, newVersions, testCreateData.certificateID, "v4")
 			},
@@ -1318,7 +1318,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testCreateData).Twice()
 				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
 				// Update (delete all versions + add new versions)
-				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
+				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Times(3)
 				mockDeleteClientCertificateVersion(m, testCreateData.versions, testCreateData.certificateID, "v2")
 				mockDeleteClientCertificateVersion(m, testCreateData.versions, testCreateData.certificateID, "v3")
 				mockDeleteClientCertificateVersion(m, testCreateData.versions, testCreateData.certificateID, "v4")
@@ -1335,7 +1335,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testCreateData)
 				mockListClientCertificateVersions(t, m, newFiveVersions, testCreateData.certificateID)
 				// Delete
-				mockListClientCertificateVersions(t, m, newFiveVersions, testCreateData.certificateID)
+				mockListClientCertificateVersions(t, m, newFiveVersions, testCreateData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, newFiveVersions, testCreateData.certificateID, "v1a")
 				mockDeleteClientCertificateVersion(m, newFiveVersions, testCreateData.certificateID, "v2a")
 				mockDeleteClientCertificateVersion(m, newFiveVersions, testCreateData.certificateID, "v3a")
@@ -1445,7 +1445,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testCreateData)
 				mockListClientCertificateVersions(t, m, newVersions, testCreateData.certificateID)
 				// Delete previous versions to allow delete
-				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
+				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Times(3)
 				mockDeleteClientCertificateVersion(m, newVersions, testCreateData.certificateID, "v1")
 				mockDeleteClientCertificateVersion(m, newVersions, testCreateData.certificateID, "v2")
 				mockDeleteClientCertificateVersion(m, newVersions, testCreateData.certificateID, "v3")
@@ -1510,7 +1510,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testCreateData)
 				mockListClientCertificateVersions(t, m, versionsWithoutV2, testCreateData.certificateID)
 				// Delete previous versions to allow delete
-				mockListClientCertificateVersions(t, m, versionsWithoutV2, testCreateData.certificateID)
+				mockListClientCertificateVersions(t, m, versionsWithoutV2, testCreateData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, versionsWithoutV2, testCreateData.certificateID, "v1")
 			},
 			mockCreateData: testTwoVersionsWithOptionalParams(),
@@ -1588,7 +1588,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, newCertificateNameAndEmails)
 				mockListClientCertificateVersions(t, m, newCertificateNameAndEmails.versions, testCreateData.certificateID)
 				// Delete previous versions to allow delete
-				mockListClientCertificateVersions(t, m, newCertificateNameAndEmails.versions, testCreateData.certificateID)
+				mockListClientCertificateVersions(t, m, newCertificateNameAndEmails.versions, testCreateData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, newCertificateNameAndEmails.versions, testCreateData.certificateID, "v1")
 				mockDeleteClientCertificateVersion(m, newCertificateNameAndEmails.versions, testCreateData.certificateID, "v2")
 			},
@@ -1665,11 +1665,11 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testCreateData).Twice()
 				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
 				// Update (delete version + add new version)
-				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
+				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Times(3)
 				mockDeleteClientCertificateVersion(m, testCreateData.versions, testCreateData.certificateID, "v2")
 				mockRotateClientCertificateVersion(t, m, newVersions, testCreateData.certificateID, "v3").Return(nil, fmt.Errorf("update failed"))
 				// Delete - with old versions to allow deletion
-				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID)
+				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, testCreateData.versions, testCreateData.certificateID, "v1")
 				mockDeleteClientCertificateVersion(m, testCreateData.versions, testCreateData.certificateID, "v2")
 			},
@@ -1699,7 +1699,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testData).Twice()
 				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				// Delete
-				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v1")
 			},
 			mockCreateData: testOneVersion(),
@@ -1726,7 +1726,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testData).Twice()
 				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				// Delete
-				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v1")
 			},
 			mockCreateData: testOneVersion(),
@@ -1753,7 +1753,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testData).Twice()
 				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				// Delete
-				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v1")
 			},
 			mockCreateData: testOneVersion(),
@@ -1780,7 +1780,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testData).Twice()
 				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				// Delete
-				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v1")
 			},
 			mockCreateData: testOneVersion(),
@@ -1807,7 +1807,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testData).Twice()
 				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				// Delete
-				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v1")
 				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v2")
 			},
@@ -1837,7 +1837,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testData).Twice()
 				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				// Delete
-				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v1")
 			},
 			mockCreateData: testOneVersion(),
@@ -1862,7 +1862,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				mockGetClientCertificate(t, m, testData).Twice()
 				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				// Delete
-				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v1")
 			},
 			mockCreateData: testOneVersionWithSubject,
@@ -1876,6 +1876,337 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 				{
 					Config:      testutils.LoadFixtureString(t, "testdata/TestResClientCertificateThirdParty/error/error_update_subject.tf"),
 					ExpectError: regexp.MustCompile("Error: Cannot Update 'subject'"),
+				},
+			},
+		},
+		"error - delete preflight cannot list version associations": {
+			init: func(m *mtlskeystore.Mock, testData, _ commonDataForResource) {
+				// Create
+				mockCreateClientCertificate(m, testData)
+				// Default subject is returned.
+				testData.subject = "/C=US/O=Akamai Technologies, Inc./OU=Akamai mTLS 12345 1234/CN=test-certificate/"
+				mockGetClientCertificate(t, m, testData)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
+				// Read x2: step 1 post-apply plan check + step 2 pre-destroy plan
+				mockGetClientCertificate(t, m, testData).Twice()
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
+				// Step 2 Destroy: ModifyPlan warns and Delete reports the association
+				// preflight error. Neither path may issue a version deletion.
+				m.On("ListClientCertificateVersions", testutils.MockContext, mtlskeystore.ListClientCertificateVersionsRequest{
+					CertificateID:               testData.certificateID,
+					IncludeAssociatedProperties: true,
+					IncludeAssociations:         true,
+				}).Return(nil, fmt.Errorf("association preflight failed")).Twice()
+				// Cleanup after failed destroy: no preflight error, then Delete succeeds.
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
+				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v1")
+			},
+			mockCreateData: testOneVersion(),
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResClientCertificateThirdParty/create/create.tf"),
+					Check:  baseChecker.Build(),
+				},
+				{
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResClientCertificateThirdParty/create/create.tf"),
+					Destroy:     true,
+					ExpectError: regexp.MustCompile(`(?s)Cannot Delete Client Certificate Versions.*failed to get client certificate versions: association preflight failed`),
+				},
+			},
+		},
+		"error - delete blocked by associated Property Manager property": {
+			init: func(m *mtlskeystore.Mock, testData, _ commonDataForResource) {
+				// Create
+				mockCreateClientCertificate(m, testData)
+				// Rotate version
+				mockRotateClientCertificateVersion(t, m, testData.versions, testData.certificateID, "v2")
+				mockGetClientCertificate(t, m, testData)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
+				// Read x2: step 1 post-apply plan check + step 2 pre-destroy plan
+				mockGetClientCertificate(t, m, testData).Twice()
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
+				// Step 2 Destroy: ModifyPlan warns, Delete errors; both call IncludeAssociations=true.
+				// v2 has an associated Property Manager property; no delete calls must be issued.
+				m.On("ListClientCertificateVersions", testutils.MockContext, mtlskeystore.ListClientCertificateVersionsRequest{
+					CertificateID:               testData.certificateID,
+					IncludeAssociatedProperties: true,
+					IncludeAssociations:         true,
+				}).Return(&mtlskeystore.ListClientCertificateVersionsResponse{
+					Versions: []mtlskeystore.ClientCertificateVersion{
+						{
+							Version:      testData.versions["v2"].version,
+							VersionGUID:  testData.versions["v2"].versionGUID,
+							CreatedBy:    testData.versions["v2"].createdBy,
+							CreatedDate:  tst.NewTimeFromString(t, testData.versions["v2"].createdDate),
+							KeyAlgorithm: testData.versions["v2"].keyAlgorithm,
+							Status:       testData.versions["v2"].status,
+							AssociatedProperties: []mtlskeystore.AssociatedProperty{
+								{AssetID: 111111, GroupID: 222222, PropertyName: "sales.west", PropertyVersion: 70},
+							},
+						},
+						{
+							Version:      testData.versions["v1"].version,
+							VersionGUID:  testData.versions["v1"].versionGUID,
+							CreatedBy:    testData.versions["v1"].createdBy,
+							CreatedDate:  tst.NewTimeFromString(t, testData.versions["v1"].createdDate),
+							KeyAlgorithm: testData.versions["v1"].keyAlgorithm,
+							Status:       testData.versions["v1"].status,
+						},
+					},
+				}, nil).Twice()
+				// Cleanup after failed destroy: no associations, called twice (ModifyPlan + Delete preflight)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
+				// Delete succeeds for both versions
+				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v1")
+				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v2")
+			},
+			mockCreateData: testTwoVersionsWithOptionalParams(),
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResClientCertificateThirdParty/create/create_with_optional_params.tf"),
+					Check: secondVersionChecker.
+						CheckEqual("subject", "/C=US/O=Akamai Technologies, Inc./OU=Akamai mTLS/CN=test-certificate/").
+						Build(),
+				},
+				{
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResClientCertificateThirdParty/create/create_with_optional_params.tf"),
+					Destroy:     true,
+					ExpectError: regexp.MustCompile(`cannot delete client certificate version 2: associated with 1 Property\s+Manager\s+property\(ies\)`),
+				},
+			},
+		},
+		"error - delete blocked by Property Manager association": {
+			init: func(m *mtlskeystore.Mock, testData, _ commonDataForResource) {
+				// Create
+				mockCreateClientCertificate(m, testData)
+				// Rotate version
+				mockRotateClientCertificateVersion(t, m, testData.versions, testData.certificateID, "v2")
+				mockGetClientCertificate(t, m, testData)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
+				// Read x2: step 1 post-apply plan check + step 2 pre-destroy plan
+				mockGetClientCertificate(t, m, testData).Twice()
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
+				// Step 2 Destroy: ModifyPlan warns, Delete errors; both call IncludeAssociations=true.
+				// v2 has a Property Manager association; no delete calls must be issued.
+				m.On("ListClientCertificateVersions", testutils.MockContext, mtlskeystore.ListClientCertificateVersionsRequest{
+					CertificateID:               testData.certificateID,
+					IncludeAssociatedProperties: true,
+					IncludeAssociations:         true,
+				}).Return(&mtlskeystore.ListClientCertificateVersionsResponse{
+					Versions: []mtlskeystore.ClientCertificateVersion{
+						{
+							Version:      testData.versions["v2"].version,
+							VersionGUID:  testData.versions["v2"].versionGUID,
+							CreatedBy:    testData.versions["v2"].createdBy,
+							CreatedDate:  tst.NewTimeFromString(t, testData.versions["v2"].createdDate),
+							KeyAlgorithm: testData.versions["v2"].keyAlgorithm,
+							Status:       testData.versions["v2"].status,
+							Associations: &mtlskeystore.CertificateVersionAssociations{
+								Properties: []mtlskeystore.AssociatedProperty{
+									{AssetID: 111111, GroupID: 222222, PropertyName: "sales.west", PropertyVersion: 70},
+								},
+							},
+						},
+						{
+							Version:      testData.versions["v1"].version,
+							VersionGUID:  testData.versions["v1"].versionGUID,
+							CreatedBy:    testData.versions["v1"].createdBy,
+							CreatedDate:  tst.NewTimeFromString(t, testData.versions["v1"].createdDate),
+							KeyAlgorithm: testData.versions["v1"].keyAlgorithm,
+							Status:       testData.versions["v1"].status,
+						},
+					},
+				}, nil).Twice()
+				// Cleanup after failed destroy: no associations, called twice (ModifyPlan + Delete preflight)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
+				// Delete succeeds for both versions
+				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v1")
+				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v2")
+			},
+			mockCreateData: testTwoVersionsWithOptionalParams(),
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResClientCertificateThirdParty/create/create_with_optional_params.tf"),
+					Check: secondVersionChecker.
+						CheckEqual("subject", "/C=US/O=Akamai Technologies, Inc./OU=Akamai mTLS/CN=test-certificate/").
+						Build(),
+				},
+				{
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResClientCertificateThirdParty/create/create_with_optional_params.tf"),
+					Destroy:     true,
+					ExpectError: regexp.MustCompile(`cannot delete client certificate version 2: associated with 1 Property\s+Manager\s+property\(ies\)`),
+				},
+			},
+		},
+		"error - metadata update/version removal blocked by Delivery Manager association": {
+			init: func(m *mtlskeystore.Mock, testCreateData, _ commonDataForResource) {
+				// Create
+				mockCreateClientCertificate(m, testCreateData)
+				// Rotate version
+				mockRotateClientCertificateVersion(t, m, testCreateData.versions, testCreateData.certificateID, "v2")
+				mockGetClientCertificate(t, m, testCreateData)
+				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID)
+				// Read x2: step 1 post-apply plan check + step 2 pre-update plan
+				mockGetClientCertificate(t, m, testCreateData).Twice()
+				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
+				// Step 2 update invokes the association preflight three times. No patch,
+				// delete, or rotation mock is configured because v2 blocks the update.
+				m.On("ListClientCertificateVersions", testutils.MockContext, mtlskeystore.ListClientCertificateVersionsRequest{
+					CertificateID:               testCreateData.certificateID,
+					IncludeAssociatedProperties: true,
+					IncludeAssociations:         true,
+				}).Return(&mtlskeystore.ListClientCertificateVersionsResponse{
+					Versions: []mtlskeystore.ClientCertificateVersion{
+						{
+							Version:      testCreateData.versions["v2"].version,
+							VersionGUID:  testCreateData.versions["v2"].versionGUID,
+							CreatedBy:    testCreateData.versions["v2"].createdBy,
+							CreatedDate:  tst.NewTimeFromString(t, testCreateData.versions["v2"].createdDate),
+							KeyAlgorithm: testCreateData.versions["v2"].keyAlgorithm,
+							Status:       testCreateData.versions["v2"].status,
+							Associations: &mtlskeystore.CertificateVersionAssociations{
+								Environments: []mtlskeystore.DeliveryManagerEnvironment{
+									{WorkspaceName: "my-ws", EnvironmentName: "my-prod-env", EnvironmentVersion: 1},
+								},
+							},
+						},
+					},
+				}, nil).Times(3)
+				// Cleanup after failed step 2: no associations, called twice (ModifyPlan + Delete preflight)
+				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
+				// Delete succeeds for both original versions
+				mockDeleteClientCertificateVersion(m, testCreateData.versions, testCreateData.certificateID, "v1")
+				mockDeleteClientCertificateVersion(m, testCreateData.versions, testCreateData.certificateID, "v2")
+			},
+			mockCreateData: testTwoVersionsWithOptionalParams(),
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResClientCertificateThirdParty/create/create_with_optional_params.tf"),
+					Check: secondVersionChecker.
+						CheckEqual("subject", "/C=US/O=Akamai Technologies, Inc./OU=Akamai mTLS/CN=test-certificate/").
+						Build(),
+				},
+				{
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResClientCertificateThirdParty/update/update_remove_one_version.tf"),
+					ExpectError: regexp.MustCompile(`cannot delete client certificate version 2: associated with 1 Delivery\s+Manager\s+environment\(s\)`),
+				},
+			},
+		},
+		"error - update/version removal blocked by Property Manager association": {
+			init: func(m *mtlskeystore.Mock, testCreateData, _ commonDataForResource) {
+				// Create
+				mockCreateClientCertificate(m, testCreateData)
+				// Rotate version
+				mockRotateClientCertificateVersion(t, m, testCreateData.versions, testCreateData.certificateID, "v2")
+				mockGetClientCertificate(t, m, testCreateData)
+				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID)
+				// Read x2: step 1 post-apply plan check + step 2 pre-update plan
+				mockGetClientCertificate(t, m, testCreateData).Twice()
+				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
+				// Step 2 Update: ModifyPlan is invoked twice and Update calls checkStatus via
+				// IncludeAssociations=true. All three calls must see the association.
+				// v2 has a Property Manager association; no delete or rotation calls must be issued.
+				m.On("ListClientCertificateVersions", testutils.MockContext, mtlskeystore.ListClientCertificateVersionsRequest{
+					CertificateID:               testCreateData.certificateID,
+					IncludeAssociatedProperties: true,
+					IncludeAssociations:         true,
+				}).Return(&mtlskeystore.ListClientCertificateVersionsResponse{
+					Versions: []mtlskeystore.ClientCertificateVersion{
+						{
+							Version:      testCreateData.versions["v2"].version,
+							VersionGUID:  testCreateData.versions["v2"].versionGUID,
+							CreatedBy:    testCreateData.versions["v2"].createdBy,
+							CreatedDate:  tst.NewTimeFromString(t, testCreateData.versions["v2"].createdDate),
+							KeyAlgorithm: testCreateData.versions["v2"].keyAlgorithm,
+							Status:       testCreateData.versions["v2"].status,
+							Associations: &mtlskeystore.CertificateVersionAssociations{
+								Properties: []mtlskeystore.AssociatedProperty{
+									{AssetID: 111111, GroupID: 222222, PropertyName: "sales.west", PropertyVersion: 70},
+								},
+							},
+						},
+					},
+				}, nil).Times(3)
+				// Cleanup after failed step 2: no associations, called twice (ModifyPlan + Delete preflight)
+				mockListClientCertificateVersions(t, m, testCreateData.versions, testCreateData.certificateID).Twice()
+				// Delete succeeds for both original versions
+				mockDeleteClientCertificateVersion(m, testCreateData.versions, testCreateData.certificateID, "v1")
+				mockDeleteClientCertificateVersion(m, testCreateData.versions, testCreateData.certificateID, "v2")
+			},
+			mockCreateData: testTwoVersionsWithOptionalParams(),
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResClientCertificateThirdParty/create/create_with_optional_params.tf"),
+					Check: secondVersionChecker.
+						CheckEqual("subject", "/C=US/O=Akamai Technologies, Inc./OU=Akamai mTLS/CN=test-certificate/").
+						Build(),
+				},
+				{
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResClientCertificateThirdParty/update/update_remove_one_version.tf"),
+					ExpectError: regexp.MustCompile(`cannot delete client certificate version 2: associated with 1 Property\s+Manager\s+property\(ies\)`),
+				},
+			},
+		},
+		"error - delete blocked by Delivery Manager association, one version unassociated": {
+			init: func(m *mtlskeystore.Mock, testData, _ commonDataForResource) {
+				// Create
+				mockCreateClientCertificate(m, testData)
+				// Rotate version
+				mockRotateClientCertificateVersion(t, m, testData.versions, testData.certificateID, "v2")
+				mockGetClientCertificate(t, m, testData)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID)
+				// Read x2: step 1 post-apply plan check + step 2 pre-destroy plan
+				mockGetClientCertificate(t, m, testData).Twice()
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
+				// Step 2 Destroy: ModifyPlan warns, Delete errors; both call IncludeAssociations=true.
+				// v1 is unassociated, v2 has a Delivery Manager association and no delete calls must be made.
+				m.On("ListClientCertificateVersions", testutils.MockContext, mtlskeystore.ListClientCertificateVersionsRequest{
+					CertificateID:               testData.certificateID,
+					IncludeAssociatedProperties: true,
+					IncludeAssociations:         true,
+				}).Return(&mtlskeystore.ListClientCertificateVersionsResponse{
+					Versions: []mtlskeystore.ClientCertificateVersion{
+						{
+							Version:      testData.versions["v2"].version,
+							VersionGUID:  testData.versions["v2"].versionGUID,
+							CreatedBy:    testData.versions["v2"].createdBy,
+							CreatedDate:  tst.NewTimeFromString(t, testData.versions["v2"].createdDate),
+							KeyAlgorithm: testData.versions["v2"].keyAlgorithm,
+							Status:       testData.versions["v2"].status,
+							Associations: &mtlskeystore.CertificateVersionAssociations{
+								Environments: []mtlskeystore.DeliveryManagerEnvironment{
+									{WorkspaceName: "my-ws", EnvironmentName: "my-prod-env", EnvironmentVersion: 1},
+								},
+							},
+						},
+						{
+							Version:      testData.versions["v1"].version,
+							VersionGUID:  testData.versions["v1"].versionGUID,
+							CreatedBy:    testData.versions["v1"].createdBy,
+							CreatedDate:  tst.NewTimeFromString(t, testData.versions["v1"].createdDate),
+							KeyAlgorithm: testData.versions["v1"].keyAlgorithm,
+							Status:       testData.versions["v1"].status,
+						},
+					},
+				}, nil).Twice()
+				// Cleanup after failed destroy: no associations, called twice (ModifyPlan + Delete preflight)
+				mockListClientCertificateVersions(t, m, testData.versions, testData.certificateID).Twice()
+				// Delete succeeds for both versions
+				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v1")
+				mockDeleteClientCertificateVersion(m, testData.versions, testData.certificateID, "v2")
+			},
+			mockCreateData: testTwoVersionsWithOptionalParams(),
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResClientCertificateThirdParty/create/create_with_optional_params.tf"),
+					Check: secondVersionChecker.
+						CheckEqual("subject", "/C=US/O=Akamai Technologies, Inc./OU=Akamai mTLS/CN=test-certificate/").
+						Build(),
+				},
+				{
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResClientCertificateThirdParty/create/create_with_optional_params.tf"),
+					Destroy:     true,
+					ExpectError: regexp.MustCompile(`cannot delete client certificate version 2: associated with 1 Delivery\s+Manager\s+environment\(s\)`),
 				},
 			},
 		},
@@ -2481,6 +2812,7 @@ func mockListClientCertificateVersions(t *testing.T, m *mtlskeystore.Mock, versi
 	return m.On("ListClientCertificateVersions", testutils.MockContext, mtlskeystore.ListClientCertificateVersionsRequest{
 		CertificateID:               certificateID,
 		IncludeAssociatedProperties: true,
+		IncludeAssociations:         true,
 	}).Return(&mtlskeystore.ListClientCertificateVersionsResponse{
 		Versions: responseVersions,
 	}, nil).Once()

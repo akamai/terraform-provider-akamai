@@ -104,12 +104,12 @@ func TestCASetActivationResource(t *testing.T) {
 		"create ca set activation - successful": {
 			init: func(m *mtlstruststore.Mock, resourceData commonDataForResource) {
 				mockGetCASetVersion(m, resourceData).Once()
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Times(2)
 				mockActivateCASetVersion(m, resourceData, 1, "STAGING")
 				mockGetCASetVersionActivation(m, resourceData, 1, "COMPLETE", "ACTIVATE", 1)
 				resourceData.stagingStatus = "ACTIVE"
 				mockGetCASet(m, resourceData).Once()
-				mockListCASetVersionActivations(m, resourceData, true)
+				mockListCASetVersionActivations(m, resourceData, true).Once()
 				mockGetCASetVersionActivation(m, resourceData, 1, "COMPLETE", "DEACTIVATE", 1)
 				mockGetCASetVersion(m, resourceData).Once()
 				mockListCASetAssociations(m, resourceData).Once()
@@ -132,14 +132,14 @@ func TestCASetActivationResource(t *testing.T) {
 		"create ca set activation - delay in activation": {
 			init: func(m *mtlstruststore.Mock, resourceData commonDataForResource) {
 				mockGetCASetVersion(m, resourceData).Once()
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Times(2)
 				mockActivateCASetVersion(m, resourceData, 1, "STAGING")
 				// Simulate delay in activation response by returning "IN_PROGRESS" status.
 				mockGetCASetVersionActivation(m, resourceData, 1, "IN_PROGRESS", "ACTIVATE", 15)
 				mockGetCASetVersionActivation(m, resourceData, 1, "COMPLETE", "ACTIVATE", 1)
 				resourceData.stagingStatus = "ACTIVE"
 				mockGetCASet(m, resourceData).Once()
-				mockListCASetVersionActivations(m, resourceData, true)
+				mockListCASetVersionActivations(m, resourceData, true).Once()
 				mockGetCASetVersionActivation(m, resourceData, 1, "COMPLETE", "DEACTIVATE", 1)
 				mockGetCASetVersion(m, resourceData).Once()
 				mockListCASetAssociations(m, resourceData).Once()
@@ -162,7 +162,7 @@ func TestCASetActivationResource(t *testing.T) {
 		"create ca set activation - delay in response - context deadline exceeded": {
 			init: func(m *mtlstruststore.Mock, resourceData commonDataForResource) {
 				mockGetCASetVersion(m, resourceData).Once()
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Once()
 				mockActivateCASetVersion(m, resourceData, 1, "STAGING")
 				m.On("GetCASetVersionActivation", testutils.MockContext, mtlstruststore.GetCASetVersionActivationRequest{
 					ActivationID: 1,
@@ -414,7 +414,7 @@ func TestCASetActivationResource(t *testing.T) {
 		"create ca set activation - error - CA set activation failed": {
 			init: func(m *mtlstruststore.Mock, resourceData commonDataForResource) {
 				mockGetCASetVersion(m, resourceData).Once()
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Once()
 				m.On("ActivateCASetVersion", testutils.MockContext, mtlstruststore.ActivateCASetVersionRequest{
 					CASetID: resourceData.caSetID,
 					Version: resourceData.version,
@@ -435,7 +435,7 @@ func TestCASetActivationResource(t *testing.T) {
 		"create ca set activation - error - GetCASetVersionActivation polling failed": {
 			init: func(m *mtlstruststore.Mock, resourceData commonDataForResource) {
 				mockGetCASetVersion(m, resourceData).Once()
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Once()
 				mockActivateCASetVersion(m, resourceData, 1, "STAGING")
 				m.On("GetCASetVersionActivation", testutils.MockContext, mtlstruststore.GetCASetVersionActivationRequest{
 					ActivationID: 1,
@@ -527,7 +527,7 @@ func TestCASetActivationResource(t *testing.T) {
 				resourceData.stagingStatus = "ACTIVE"
 				mockGetCASetVersion(m, resourceData).Once()
 				mockListCASetAssociations(m, resourceData).Once()
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Once()
 				mockGetCASetVersionActivation(m, resourceData, 1, "COMPLETE", "DEACTIVATE", 1)
 				mockDeactivateCASetActivation(m, resourceData, 1)
 			},
@@ -742,23 +742,23 @@ func TestCASetActivationResource(t *testing.T) {
 
 				// read.
 				mockGetCASet(m, resourceData).Twice()
-				mockListCASetVersionActivations(m, resourceData, true)
+				mockListCASetVersionActivations(m, resourceData, true).Times(2)
 
 				// update.
 				updateActivationData := resourceData
 				updateActivationData.version = 2
 				updateActivationData.stagingStatus = "INACTIVE"
 				mockGetCASetVersion(m, updateActivationData).Once()
-				mockListCASetActivations(m, updateActivationData, true)
+				mockListCASetActivations(m, updateActivationData, true).Once()
 				mockActivateCASetVersion(m, updateActivationData, 2, "STAGING")
 				mockGetCASetVersionActivation(m, updateActivationData, 2, "COMPLETE", "ACTIVATE", 1)
 
 				// read.
 				mockGetCASet(m, updateActivationData).Once()
-				mockListCASetVersionActivations(m, updateActivationData, true)
+				mockListCASetVersionActivations(m, updateActivationData, true).Once()
 
 				// delete.
-				mockListCASetActivations(m, updateActivationData, true)
+				mockListCASetActivations(m, updateActivationData, true).Once()
 				mockGetCASetVersion(m, updateActivationData).Once()
 				mockGetCASetVersionActivation(m, updateActivationData, 1, "COMPLETE", "DEACTIVATE", 1)
 				mockDeactivateCASetActivation(m, updateActivationData, 1)
@@ -798,14 +798,14 @@ func TestCASetActivationResource(t *testing.T) {
 
 				// read.
 				mockGetCASet(m, resourceData).Twice()
-				mockListCASetVersionActivations(m, resourceData, true)
+				mockListCASetVersionActivations(m, resourceData, true).Times(2)
 
 				// update: activate version 2 with a different created_date (2025-01-01) to verify the fix.
 				updateActivationData := resourceData
 				updateActivationData.version = 2
 				updateActivationData.stagingStatus = "INACTIVE"
 				mockGetCASetVersion(m, updateActivationData).Once()
-				mockListCASetActivations(m, updateActivationData, true)
+				mockListCASetActivations(m, updateActivationData, true).Once()
 				mockActivateCASetVersion(m, updateActivationData, 2, "STAGING")
 				m.On("GetCASetVersionActivation", testutils.MockContext, mtlstruststore.GetCASetVersionActivationRequest{
 					ActivationID: 2,
@@ -825,10 +825,10 @@ func TestCASetActivationResource(t *testing.T) {
 
 				// read after update.
 				mockGetCASet(m, updateActivationData).Once()
-				mockListCASetVersionActivations(m, updateActivationData, true)
+				mockListCASetVersionActivations(m, updateActivationData, true).Once()
 
 				// delete.
-				mockListCASetActivations(m, updateActivationData, true)
+				mockListCASetActivations(m, updateActivationData, true).Once()
 				mockGetCASetVersion(m, updateActivationData).Once()
 				mockGetCASetVersionActivation(m, updateActivationData, 1, "COMPLETE", "DEACTIVATE", 1)
 				mockDeactivateCASetActivation(m, updateActivationData, 1)
@@ -863,16 +863,16 @@ func TestCASetActivationResource(t *testing.T) {
 			init: func(m *mtlstruststore.Mock, resourceData commonDataForResource) {
 				// create.
 				mockGetCASetVersion(m, resourceData).Once()
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Once()
 				mockActivateCASetVersion(m, resourceData, 1, "STAGING")
 				mockGetCASetVersionActivation(m, resourceData, 1, "COMPLETE", "ACTIVATE", 1)
 				resourceData.stagingStatus = "ACTIVE"
 				mockGetCASet(m, resourceData).Times(3)
-				mockListCASetVersionActivations(m, resourceData, true)
+				mockListCASetVersionActivations(m, resourceData, true).Times(3)
 
 				// delete.
 				resourceData.stagingStatus = "ACTIVE"
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Once()
 				mockGetCASetVersion(m, resourceData).Once()
 				mockListCASetAssociations(m, resourceData).Once()
 				mockGetCASetVersionActivation(m, resourceData, 1, "COMPLETE", "DEACTIVATE", 1)
@@ -910,18 +910,18 @@ func TestCASetActivationResource(t *testing.T) {
 			init: func(m *mtlstruststore.Mock, resourceData commonDataForResource) {
 				// create.
 				mockGetCASetVersion(m, resourceData).Once()
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Once()
 				mockActivateCASetVersion(m, resourceData, 1, "STAGING")
 				mockGetCASetVersionActivation(m, resourceData, 1, "COMPLETE", "ACTIVATE", 1)
 				resourceData.stagingStatus = "ACTIVE"
 				mockGetCASet(m, resourceData).Twice()
-				mockListCASetVersionActivations(m, resourceData, true)
+				mockListCASetVersionActivations(m, resourceData, true).Times(2)
 				// update.
 				resourceData.stagingStatus = "INACTIVE"
 				updateActivationData := resourceData
 				updateActivationData.version = 2
 				mockGetCASetVersion(m, updateActivationData).Once()
-				mockListCASetActivations(m, updateActivationData, true)
+				mockListCASetActivations(m, updateActivationData, true).Once()
 				m.On("ActivateCASetVersion", testutils.MockContext, mtlstruststore.ActivateCASetVersionRequest{
 					CASetID: updateActivationData.caSetID,
 					Version: updateActivationData.version,
@@ -935,7 +935,7 @@ func TestCASetActivationResource(t *testing.T) {
 				resourceData.stagingStatus = "ACTIVE"
 				mockGetCASetVersion(m, resourceData).Once()
 				mockListCASetAssociations(m, resourceData).Once()
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Once()
 				mockGetCASetVersionActivation(m, resourceData, 1, "COMPLETE", "DEACTIVATE", 1)
 				mockDeactivateCASetActivation(m, resourceData, 1)
 			},
@@ -962,16 +962,16 @@ func TestCASetActivationResource(t *testing.T) {
 			init: func(m *mtlstruststore.Mock, resourceData commonDataForResource) {
 				// create.
 				mockGetCASetVersion(m, resourceData).Once()
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Once()
 				mockActivateCASetVersion(m, resourceData, 1, "STAGING")
 				mockGetCASetVersionActivation(m, resourceData, 1, "COMPLETE", "ACTIVATE", 1)
 				resourceData.stagingStatus = "ACTIVE"
 				mockGetCASet(m, resourceData).Times(2)
-				mockListCASetVersionActivations(m, resourceData, true)
+				mockListCASetVersionActivations(m, resourceData, true).Times(2)
 
 				// delete.
 				resourceData.stagingStatus = "ACTIVE"
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Once()
 				mockGetCASetVersion(m, resourceData).Once()
 				mockListCASetAssociations(m, resourceData).Once()
 				mockGetCASetVersionActivation(m, resourceData, 1, "COMPLETE", "DEACTIVATE", 1)
@@ -1000,16 +1000,16 @@ func TestCASetActivationResource(t *testing.T) {
 			init: func(m *mtlstruststore.Mock, resourceData commonDataForResource) {
 				// create.
 				mockGetCASetVersion(m, resourceData).Once()
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Once()
 				mockActivateCASetVersion(m, resourceData, 1, "STAGING")
 				mockGetCASetVersionActivation(m, resourceData, 1, "COMPLETE", "ACTIVATE", 1)
 				resourceData.stagingStatus = "ACTIVE"
 				mockGetCASet(m, resourceData).Times(2)
-				mockListCASetVersionActivations(m, resourceData, true)
+				mockListCASetVersionActivations(m, resourceData, true).Times(2)
 
 				// delete.
 				resourceData.stagingStatus = "ACTIVE"
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Once()
 				mockGetCASetVersion(m, resourceData).Once()
 				mockListCASetAssociations(m, resourceData).Once()
 				mockGetCASetVersionActivation(m, resourceData, 1, "COMPLETE", "DEACTIVATE", 1)
@@ -1039,14 +1039,14 @@ func TestCASetActivationResource(t *testing.T) {
 		"import ca set activation - successful": {
 			init: func(m *mtlstruststore.Mock, resourceData commonDataForResource) {
 				// import.
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Once()
 				// read.
 				resourceData.stagingStatus = "ACTIVE"
 				mockGetCASet(m, resourceData).Once()
-				mockListCASetVersionActivations(m, resourceData, true)
+				mockListCASetVersionActivations(m, resourceData, true).Once()
 
 				// delete.
-				mockListCASetActivations(m, resourceData, true)
+				mockListCASetActivations(m, resourceData, true).Once()
 				mockGetCASetVersion(m, resourceData).Once()
 				mockListCASetAssociations(m, resourceData).Once()
 				mockGetCASetVersionActivation(m, resourceData, 1, "COMPLETE", "DEACTIVATE", 1)

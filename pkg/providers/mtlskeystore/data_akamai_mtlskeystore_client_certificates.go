@@ -29,16 +29,26 @@ type (
 	}
 
 	clientCertificateModel struct {
-		CertificateID      types.Int64  `tfsdk:"certificate_id"`
-		CertificateName    types.String `tfsdk:"certificate_name"`
-		CreatedBy          types.String `tfsdk:"created_by"`
-		CreatedDate        types.String `tfsdk:"created_date"`
-		Geography          types.String `tfsdk:"geography"`
-		KeyAlgorithm       types.String `tfsdk:"key_algorithm"`
-		NotificationEmails types.List   `tfsdk:"notification_emails"`
-		SecureNetwork      types.String `tfsdk:"secure_network"`
-		Signer             types.String `tfsdk:"signer"`
-		Subject            types.String `tfsdk:"subject"`
+		AssociationsCount  types.Int64                            `tfsdk:"associations_count"`
+		CertificateID      types.Int64                            `tfsdk:"certificate_id"`
+		CertificateName    types.String                           `tfsdk:"certificate_name"`
+		CreatedBy          types.String                           `tfsdk:"created_by"`
+		CreatedDate        types.String                           `tfsdk:"created_date"`
+		Geography          types.String                           `tfsdk:"geography"`
+		KeyAlgorithm       types.String                           `tfsdk:"key_algorithm"`
+		NotificationEmails types.List                             `tfsdk:"notification_emails"`
+		PropertiesCount    types.Int64                            `tfsdk:"properties_count"`
+		SecureNetwork      types.String                           `tfsdk:"secure_network"`
+		Signer             types.String                           `tfsdk:"signer"`
+		Subject            types.String                           `tfsdk:"subject"`
+		Versions           []clientCertificateVersionSummaryModel `tfsdk:"versions"`
+	}
+
+	clientCertificateVersionSummaryModel struct {
+		AssociationsCount types.Int64  `tfsdk:"associations_count"`
+		ExpiryDate        types.String `tfsdk:"expiry_date"`
+		PropertiesCount   types.Int64  `tfsdk:"properties_count"`
+		Version           types.Int64  `tfsdk:"version"`
 	}
 )
 
@@ -60,6 +70,10 @@ func (d *clientCertificatesDataSource) Schema(_ context.Context, _ datasource.Sc
 				Computed:    true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
+						"associations_count": schema.Int64Attribute{
+							Description: "The number of Property Manager and Delivery Manager associations using the client certificate.",
+							Computed:    true,
+						},
 						"certificate_id": schema.Int64Attribute{
 							Description: "The unique identifier of the client certificate.",
 							Computed:    true,
@@ -89,6 +103,10 @@ func (d *clientCertificatesDataSource) Schema(_ context.Context, _ datasource.Sc
 							Computed:    true,
 							ElementType: types.StringType,
 						},
+						"properties_count": schema.Int64Attribute{
+							Description: "The number of Property Manager properties using the client certificate.",
+							Computed:    true,
+						},
 						"secure_network": schema.StringAttribute{
 							Description: "Identifies the network deployment type. Possible values: `STANDARD_TLS` or `ENHANCED_TLS`.",
 							Computed:    true,
@@ -100,6 +118,30 @@ func (d *clientCertificatesDataSource) Schema(_ context.Context, _ datasource.Sc
 						"subject": schema.StringAttribute{
 							Description: "The CA certificate’s key value details.",
 							Computed:    true,
+						},
+						"versions": schema.ListNestedAttribute{
+							Description: "A list of client certificate version summaries.",
+							Computed:    true,
+							NestedObject: schema.NestedAttributeObject{
+								Attributes: map[string]schema.Attribute{
+									"associations_count": schema.Int64Attribute{
+										Description: "The number of Property Manager and Delivery Manager associations using this certificate version.",
+										Computed:    true,
+									},
+									"expiry_date": schema.StringAttribute{
+										Description: "An ISO 8601 timestamp indicating when this certificate version expires.",
+										Computed:    true,
+									},
+									"properties_count": schema.Int64Attribute{
+										Description: "The number of Property Manager properties using this certificate version.",
+										Computed:    true,
+									},
+									"version": schema.Int64Attribute{
+										Description: "The client certificate version number.",
+										Computed:    true,
+									},
+								},
+							},
 						},
 					},
 				},
@@ -117,7 +159,9 @@ func (d *clientCertificatesDataSource) Read(ctx context.Context, req datasource.
 	}
 	client := d.Client.GetMTLSKeystore()
 
-	clientCertificates, err := client.ListClientCertificates(ctx, mtlskeystore.ListClientCertificatesRequest{})
+	clientCertificates, err := client.ListClientCertificates(ctx, mtlskeystore.ListClientCertificatesRequest{
+		IncludeVersions: true,
+	})
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to List Client Certificates", err.Error())
 		return
@@ -138,20 +182,30 @@ func (m *clientCertificatesDataSourceModel) convertClientCertificatesToModel(ctx
 	var diag diag.Diagnostics
 	for _, cert := range clientCertificates.Certificates {
 		model = clientCertificateModel{
-			CertificateID:   types.Int64Value(cert.CertificateID),
-			CertificateName: types.StringValue(cert.CertificateName),
-			CreatedBy:       types.StringValue(cert.CreatedBy),
-			CreatedDate:     date.TimeRFC3339Value(cert.CreatedDate),
-			Geography:       types.StringValue(cert.Geography),
-			KeyAlgorithm:    types.StringValue(cert.KeyAlgorithm),
-			SecureNetwork:   types.StringValue(cert.SecureNetwork),
-			Signer:          types.StringValue(cert.Signer),
-			Subject:         types.StringValue(cert.Subject),
+			AssociationsCount: types.Int64Value(cert.AssociationsCount),
+			CertificateID:     types.Int64Value(cert.CertificateID),
+			CertificateName:   types.StringValue(cert.CertificateName),
+			CreatedBy:         types.StringValue(cert.CreatedBy),
+			CreatedDate:       date.TimeRFC3339Value(cert.CreatedDate),
+			Geography:         types.StringValue(cert.Geography),
+			KeyAlgorithm:      types.StringValue(cert.KeyAlgorithm),
+			PropertiesCount:   types.Int64Value(cert.PropertiesCount),
+			SecureNetwork:     types.StringValue(cert.SecureNetwork),
+			Signer:            types.StringValue(cert.Signer),
+			Subject:           types.StringValue(cert.Subject),
 		}
 
 		model.NotificationEmails, diag = types.ListValueFrom(ctx, types.StringType, cert.NotificationEmails)
 		if diag.HasError() {
 			return diag
+		}
+		for _, version := range cert.Versions {
+			model.Versions = append(model.Versions, clientCertificateVersionSummaryModel{
+				AssociationsCount: types.Int64Value(version.AssociationsCount),
+				ExpiryDate:        date.TimeRFC3339PointerValue(version.ExpiryDate),
+				PropertiesCount:   types.Int64Value(version.PropertiesCount),
+				Version:           types.Int64Value(version.Version),
+			})
 		}
 		m.ClientCertificates = append(m.ClientCertificates, model)
 	}

@@ -83,6 +83,14 @@
 
 #### FEATURES/ENHANCEMENTS:
 
+* mTLS Keystore:
+  * Extended `akamai_mtlskeystore_client_certificate_third_party` resource to block deletion of a certificate version 
+    that is associated with Delivery Manager environments, in addition to the existing Property Manager association check.
+  * Extended `akamai_mtlskeystore_client_certificate_akamai` resource delete operation to block deletion when a certificate 
+    version is associated with Delivery Manager environments or Property Manager properties.
+  * Added computed `associations_count` and `properties_count` to the `akamai_mtlskeystore_client_certificates` data source,
+    providing each client certificate's usage counts.
+
 
 
 
