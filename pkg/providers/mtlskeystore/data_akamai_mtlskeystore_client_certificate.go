@@ -28,6 +28,7 @@ type (
 
 	clientCertificateDataSourceModel struct {
 		CertificateID               types.Int64    `tfsdk:"certificate_id"`
+		IncludeAssociations         types.Bool     `tfsdk:"include_associations"`
 		IncludeAssociatedProperties types.Bool     `tfsdk:"include_associated_properties"`
 		CertificateName             types.String   `tfsdk:"certificate_name"`
 		CreatedBy                   types.String   `tfsdk:"created_by"`
@@ -64,6 +65,7 @@ type (
 		ScheduledDeleteDate      types.String           `tfsdk:"scheduled_delete_date"`
 		IssuedDate               types.String           `tfsdk:"issued_date"`
 		Properties               []propertyModel        `tfsdk:"properties"`
+		Associations             *associationsModel     `tfsdk:"associations"`
 		Validation               validationModel        `tfsdk:"validation"`
 	}
 
@@ -83,6 +85,19 @@ type (
 		GroupID         types.Int64  `tfsdk:"group_id"`
 		PropertyName    types.String `tfsdk:"property_name"`
 		PropertyVersion types.Int64  `tfsdk:"property_version"`
+	}
+
+	associationsModel struct {
+		Environments []environmentModel `tfsdk:"environments"`
+		Properties   []propertyModel    `tfsdk:"properties"`
+	}
+
+	environmentModel struct {
+		EnvironmentDisplayName types.String `tfsdk:"environment_display_name"`
+		EnvironmentName        types.String `tfsdk:"environment_name"`
+		EnvironmentVersion     types.Int64  `tfsdk:"environment_version"`
+		WorkspaceDisplayName   types.String `tfsdk:"workspace_display_name"`
+		WorkspaceName          types.String `tfsdk:"workspace_name"`
 	}
 
 	validationModel struct {
@@ -234,6 +249,64 @@ func (d *clientCertificateDataSource) Schema(_ context.Context, _ datasource.Sch
 				},
 			},
 		},
+		"associations": schema.SingleNestedAttribute{
+			Description: "Property Manager properties and Delivery Manager environments associated with the client certificate version.",
+			Computed:    true,
+			Attributes: map[string]schema.Attribute{
+				"environments": schema.ListNestedAttribute{
+					Description: "Delivery Manager environments associated with the client certificate version.",
+					Computed:    true,
+					NestedObject: schema.NestedAttributeObject{
+						Attributes: map[string]schema.Attribute{
+							"environment_display_name": schema.StringAttribute{
+								Description: "The display name of the Delivery Manager environment.",
+								Computed:    true,
+							},
+							"environment_name": schema.StringAttribute{
+								Description: "The name of the Delivery Manager environment.",
+								Computed:    true,
+							},
+							"environment_version": schema.Int64Attribute{
+								Description: "The version of the Delivery Manager environment.",
+								Computed:    true,
+							},
+							"workspace_display_name": schema.StringAttribute{
+								Description: "The display name of the Delivery Manager workspace.",
+								Computed:    true,
+							},
+							"workspace_name": schema.StringAttribute{
+								Description: "The name of the Delivery Manager workspace.",
+								Computed:    true,
+							},
+						},
+					},
+				},
+				"properties": schema.ListNestedAttribute{
+					Description: "Property Manager properties associated with the client certificate version.",
+					Computed:    true,
+					NestedObject: schema.NestedAttributeObject{
+						Attributes: map[string]schema.Attribute{
+							"asset_id": schema.Int64Attribute{
+								Description: "The unique identifier of the asset.",
+								Computed:    true,
+							},
+							"group_id": schema.Int64Attribute{
+								Description: "The unique identifier of the group.",
+								Computed:    true,
+							},
+							"property_name": schema.StringAttribute{
+								Description: "The name of the property.",
+								Computed:    true,
+							},
+							"property_version": schema.Int64Attribute{
+								Description: "The version of the property.",
+								Computed:    true,
+							},
+						},
+					},
+				},
+			},
+		},
 		"validation": schema.SingleNestedAttribute{
 			Description: "Validation results for the client certificate version.",
 			Computed:    true,
@@ -293,6 +366,10 @@ func (d *clientCertificateDataSource) Schema(_ context.Context, _ datasource.Sch
 			"include_associated_properties": schema.BoolAttribute{
 				Optional:    true,
 				Description: "If set to true will list associated properties to that certificate version.",
+			},
+			"include_associations": schema.BoolAttribute{
+				Optional:    true,
+				Description: "If set to true will list Property Manager properties and Delivery Manager environments associated with the certificate version.",
 			},
 			"certificate_name": schema.StringAttribute{
 				Computed:    true,
@@ -373,6 +450,7 @@ func (d *clientCertificateDataSource) Read(ctx context.Context, req datasource.R
 	versionsResponse, err := client.ListClientCertificateVersions(ctx, mtlskeystore.ListClientCertificateVersionsRequest{
 		CertificateID:               data.CertificateID.ValueInt64(),
 		IncludeAssociatedProperties: data.IncludeAssociatedProperties.ValueBool(),
+		IncludeAssociations:         data.IncludeAssociations.ValueBool(),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Read Client Certificate failed", err.Error())
@@ -474,6 +552,22 @@ func convertDataToVersionModel(v mtlskeystore.ClientCertificateVersion) *version
 		ScheduledDeleteDate:      date.TimeRFC3339PointerValue(v.ScheduledDeleteDate),
 		Properties:               parseProperties(v.AssociatedProperties),
 		Validation:               parseValidation(v.Validation),
+	}
+	if v.Associations != nil {
+		versionModel.Associations = &associationsModel{
+			Environments: make([]environmentModel, 0, len(v.Associations.Environments)),
+			Properties:   make([]propertyModel, 0, len(v.Associations.Properties)),
+		}
+		versionModel.Associations.Properties = append(versionModel.Associations.Properties, parseProperties(v.Associations.Properties)...)
+		for _, environment := range v.Associations.Environments {
+			versionModel.Associations.Environments = append(versionModel.Associations.Environments, environmentModel{
+				EnvironmentDisplayName: types.StringPointerValue(environment.EnvironmentDisplayName),
+				EnvironmentName:        types.StringValue(environment.EnvironmentName),
+				EnvironmentVersion:     types.Int64Value(environment.EnvironmentVersion),
+				WorkspaceDisplayName:   types.StringPointerValue(environment.WorkspaceDisplayName),
+				WorkspaceName:          types.StringValue(environment.WorkspaceName),
+			})
+		}
 	}
 
 	if v.CertificateBlock != nil {

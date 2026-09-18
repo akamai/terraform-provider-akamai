@@ -2065,7 +2065,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 							KeyAlgorithm: testCreateData.versions["v2"].keyAlgorithm,
 							Status:       testCreateData.versions["v2"].status,
 							Associations: &mtlskeystore.CertificateVersionAssociations{
-								Environments: []mtlskeystore.DeliveryManagerEnvironment{
+								Environments: []mtlskeystore.AssociatedEnvironment{
 									{WorkspaceName: "my-ws", EnvironmentName: "my-prod-env", EnvironmentVersion: 1},
 								},
 							},
@@ -2174,7 +2174,7 @@ func TestClientCertificateThirdPartyResource(t *testing.T) {
 							KeyAlgorithm: testData.versions["v2"].keyAlgorithm,
 							Status:       testData.versions["v2"].status,
 							Associations: &mtlskeystore.CertificateVersionAssociations{
-								Environments: []mtlskeystore.DeliveryManagerEnvironment{
+								Environments: []mtlskeystore.AssociatedEnvironment{
 									{WorkspaceName: "my-ws", EnvironmentName: "my-prod-env", EnvironmentVersion: 1},
 								},
 							},

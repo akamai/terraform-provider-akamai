@@ -50,9 +50,6 @@ func TestClientCertificateDataSource(t *testing.T) {
 		CheckEqual("versions.0.signature_algorithm", "SHA256_WITH_RSA").
 		CheckEqual("versions.0.status", "DEPLOYED").
 		CheckEqual("versions.0.subject", "/C=US/O=Akamai Technologies/OU=test/CN=test/").
-		CheckEqual("versions.1.validation.errors.#", "0").
-		CheckEqual("versions.1.validation.warnings.#", "0").
-		CheckMissing("include_associated_properties").
 		CheckMissing("versions.0.current").
 		CheckMissing("versions.0.previous").
 		CheckMissing("versions.1.current").
@@ -248,6 +245,30 @@ func TestClientCertificateDataSource(t *testing.T) {
 		},
 	}
 
+	associationVersion := baseVersionsResponse.Versions[0]
+	associationVersion.Associations = &mtlskeystore.CertificateVersionAssociations{
+		Properties: []mtlskeystore.AssociatedProperty{
+			{
+				AssetID:         1234,
+				GroupID:         12345,
+				PropertyName:    "test-property-name",
+				PropertyVersion: 1,
+			},
+		},
+		Environments: []mtlskeystore.AssociatedEnvironment{
+			{
+				EnvironmentDisplayName: ptr.To("Test Environment"),
+				EnvironmentName:        "test-environment",
+				EnvironmentVersion:     2,
+				WorkspaceDisplayName:   ptr.To("Test Workspace"),
+				WorkspaceName:          "test-workspace",
+			},
+		},
+	}
+	versionsResponseWithAssociations := &mtlskeystore.ListClientCertificateVersionsResponse{
+		Versions: []mtlskeystore.ClientCertificateVersion{associationVersion},
+	}
+
 	versionsResponseWithCurrentAndPrevious := &mtlskeystore.ListClientCertificateVersionsResponse{
 		Versions: []mtlskeystore.ClientCertificateVersion{
 			{
@@ -328,6 +349,44 @@ func TestClientCertificateDataSource(t *testing.T) {
 		},
 	}
 
+	currentWithAssociations := versionsResponseWithCurrentAndPrevious.Versions[0]
+	currentWithAssociations.Associations = &mtlskeystore.CertificateVersionAssociations{
+		Environments: []mtlskeystore.AssociatedEnvironment{
+			{
+				EnvironmentDisplayName: ptr.To("Current Environment"),
+				EnvironmentName:        "current-environment",
+				EnvironmentVersion:     3,
+				WorkspaceDisplayName:   ptr.To("Current Workspace"),
+				WorkspaceName:          "current-workspace",
+			},
+		},
+		Properties: []mtlskeystore.AssociatedProperty{},
+	}
+	previousWithAssociations := versionsResponseWithCurrentAndPrevious.Versions[1]
+	previousWithAssociations.Associations = &mtlskeystore.CertificateVersionAssociations{
+		Environments: []mtlskeystore.AssociatedEnvironment{},
+		Properties: []mtlskeystore.AssociatedProperty{
+			{
+				AssetID:         5678,
+				GroupID:         56789,
+				PropertyName:    "previous-property",
+				PropertyVersion: 2,
+			},
+		},
+	}
+	versionsResponseWithCurrentAndPreviousAssociations := &mtlskeystore.ListClientCertificateVersionsResponse{
+		Versions: []mtlskeystore.ClientCertificateVersion{currentWithAssociations, previousWithAssociations},
+	}
+
+	emptyAssociationVersion := baseVersionsResponse.Versions[0]
+	emptyAssociationVersion.Associations = &mtlskeystore.CertificateVersionAssociations{
+		Environments: []mtlskeystore.AssociatedEnvironment{},
+		Properties:   []mtlskeystore.AssociatedProperty{},
+	}
+	versionsResponseWithEmptyAssociations := &mtlskeystore.ListClientCertificateVersionsResponse{
+		Versions: []mtlskeystore.ClientCertificateVersion{emptyAssociationVersion},
+	}
+
 	versionsResponseWithoutCSRBlock := &mtlskeystore.ListClientCertificateVersionsResponse{
 		Versions: []mtlskeystore.ClientCertificateVersion{
 			{
@@ -366,7 +425,7 @@ func TestClientCertificateDataSource(t *testing.T) {
 	}{
 		"happy path without associated properties": {
 			init: func(m *mtlskeystore.Mock) {
-				mockClientCertificate(m, 1234, false, baseThirdPartyResponse, baseVersionsResponse)
+				mockClientCertificate(m, 1234, false, false, baseThirdPartyResponse, baseVersionsResponse)
 			},
 			steps: []resource.TestStep{
 				{
@@ -406,15 +465,21 @@ func TestClientCertificateDataSource(t *testing.T) {
 						CheckEqual("versions.1.validation.warnings.0.message", "test-warning-message").
 						CheckEqual("versions.1.validation.warnings.0.reason", "test-warning-reason").
 						CheckEqual("versions.1.validation.warnings.0.type", "test-warning-type").
-						CheckMissing("versions.0.associated_properties").
-						CheckMissing("versions.1.associated_properties").
+						CheckEqual("versions.1.validation.errors.#", "1").
+						CheckEqual("versions.1.validation.warnings.#", "1").
+						CheckMissing("include_associated_properties").
+						CheckMissing("include_associations").
+						CheckMissing("versions.0.properties").
+						CheckMissing("versions.1.properties").
+						CheckMissing("versions.0.associations").
+						CheckMissing("versions.1.associations").
 						Build(),
 				},
 			},
 		},
 		"happy path with associated properties": {
 			init: func(m *mtlskeystore.Mock) {
-				mockClientCertificate(m, 1234, true, baseThirdPartyResponse, versionsResponseWithAssociatedProperties)
+				mockClientCertificate(m, 1234, true, false, baseThirdPartyResponse, versionsResponseWithAssociatedProperties)
 			},
 			steps: []resource.TestStep{
 				{
@@ -429,19 +494,134 @@ func TestClientCertificateDataSource(t *testing.T) {
 						}`,
 					Check: baseChecker.
 						CheckEqual("include_associated_properties", "true").
+						CheckMissing("include_associations").
 						CheckEqual("versions.#", "1").
 						CheckEqual("versions.0.properties.#", "1").
 						CheckEqual("versions.0.properties.0.asset_id", "1234").
 						CheckEqual("versions.0.properties.0.group_id", "12345").
 						CheckEqual("versions.0.properties.0.property_name", "test-property-name").
 						CheckEqual("versions.0.properties.0.property_version", "1").
+						CheckMissing("versions.0.associations").
+						Build(),
+				},
+			},
+		},
+		"happy path with associations": {
+			init: func(m *mtlskeystore.Mock) {
+				mockClientCertificate(m, 1234, false, true, baseThirdPartyResponse, versionsResponseWithAssociations)
+			},
+			steps: []resource.TestStep{
+				{
+					Config: `
+						provider "akamai" {
+						  edgerc = "../../common/testutils/edgerc"
+						}
+
+						data "akamai_mtlskeystore_client_certificate" "test" {
+							certificate_id = 1234
+							include_associations = true
+						}`,
+					Check: baseChecker.
+						CheckEqual("include_associations", "true").
+						CheckMissing("include_associated_properties").
+						CheckEqual("versions.#", "1").
+						CheckMissing("versions.0.properties").
+						CheckEqual("versions.0.associations.properties.#", "1").
+						CheckEqual("versions.0.associations.properties.0.asset_id", "1234").
+						CheckEqual("versions.0.associations.properties.0.group_id", "12345").
+						CheckEqual("versions.0.associations.properties.0.property_name", "test-property-name").
+						CheckEqual("versions.0.associations.properties.0.property_version", "1").
+						CheckEqual("versions.0.associations.environments.#", "1").
+						CheckEqual("versions.0.associations.environments.0.environment_display_name", "Test Environment").
+						CheckEqual("versions.0.associations.environments.0.environment_name", "test-environment").
+						CheckEqual("versions.0.associations.environments.0.environment_version", "2").
+						CheckEqual("versions.0.associations.environments.0.workspace_display_name", "Test Workspace").
+						CheckEqual("versions.0.associations.environments.0.workspace_name", "test-workspace").
+						Build(),
+				},
+			},
+		},
+		"happy path with include associations disabled": {
+			init: func(m *mtlskeystore.Mock) {
+				mockClientCertificate(m, 1234, false, false, baseThirdPartyResponse, baseVersionsResponse)
+			},
+			steps: []resource.TestStep{
+				{
+					Config: `
+						provider "akamai" {
+						  edgerc = "../../common/testutils/edgerc"
+						}
+
+						data "akamai_mtlskeystore_client_certificate" "test" {
+							certificate_id = 1234
+							include_associations = false
+						}`,
+					Check: baseChecker.
+						CheckEqual("include_associations", "false").
+						CheckMissing("include_associated_properties").
+						CheckMissing("versions.0.properties").
+						CheckMissing("versions.1.properties").
+						CheckMissing("versions.0.associations").
+						CheckMissing("versions.1.associations").
+						Build(),
+				},
+			},
+		},
+		"happy path with nil associations": {
+			init: func(m *mtlskeystore.Mock) {
+				mockClientCertificate(m, 1234, false, true, baseThirdPartyResponse, baseVersionsResponse)
+			},
+			steps: []resource.TestStep{
+				{
+					Config: `
+						provider "akamai" {
+						  edgerc = "../../common/testutils/edgerc"
+						}
+
+						data "akamai_mtlskeystore_client_certificate" "test" {
+							certificate_id = 1234
+							include_associations = true
+						}`,
+					Check: baseChecker.
+						CheckEqual("include_associations", "true").
+						CheckMissing("include_associated_properties").
+						CheckMissing("versions.0.properties").
+						CheckMissing("versions.1.properties").
+						CheckMissing("versions.0.associations").
+						CheckMissing("versions.1.associations").
+						Build(),
+				},
+			},
+		},
+		"happy path with empty associations": {
+			init: func(m *mtlskeystore.Mock) {
+				mockClientCertificate(m, 1234, false, true, baseThirdPartyResponse, versionsResponseWithEmptyAssociations)
+			},
+			steps: []resource.TestStep{
+				{
+					Config: `
+						provider "akamai" {
+						  edgerc = "../../common/testutils/edgerc"
+						}
+
+						data "akamai_mtlskeystore_client_certificate" "test" {
+							certificate_id = 1234
+							include_associations = true
+						}`,
+					Check: baseChecker.
+						CheckEqual("include_associations", "true").
+						CheckMissing("include_associated_properties").
+						CheckEqual("versions.#", "1").
+						CheckMissing("versions.0.properties").
+						CheckEqual("versions.0.associations.properties.#", "0").
+						CheckEqual("versions.0.associations.environments.#", "0").
 						Build(),
 				},
 			},
 		},
 		"happy path - empty versions": {
 			init: func(m *mtlskeystore.Mock) {
-				mockClientCertificate(m, 12344, false, baseThirdPartyResponse, &mtlskeystore.ListClientCertificateVersionsResponse{Versions: []mtlskeystore.ClientCertificateVersion{}})
+				mockClientCertificate(m, 12344, false, false, baseThirdPartyResponse, &mtlskeystore.ListClientCertificateVersionsResponse{Versions: []mtlskeystore.ClientCertificateVersion{}})
 			},
 			steps: []resource.TestStep{
 				{
@@ -473,7 +653,7 @@ func TestClientCertificateDataSource(t *testing.T) {
 		},
 		"happy path with CURRENT and PREVIOUS versions": {
 			init: func(m *mtlskeystore.Mock) {
-				mockClientCertificate(m, 1234, false, baseThirdPartyResponse, versionsResponseWithCurrentAndPrevious)
+				mockClientCertificate(m, 1234, false, false, baseThirdPartyResponse, versionsResponseWithCurrentAndPrevious)
 			},
 			steps: []resource.TestStep{
 				{
@@ -485,13 +665,51 @@ func TestClientCertificateDataSource(t *testing.T) {
 						data "akamai_mtlskeystore_client_certificate" "test" {
 							certificate_id = 1234
 						}`,
-					Check: currentAndPreviousChecker.Build(),
+					Check: currentAndPreviousChecker.
+						CheckMissing("include_associated_properties").
+						CheckMissing("include_associations").
+						CheckMissing("current.properties").
+						CheckMissing("previous.properties").
+						CheckMissing("current.associations").
+						CheckMissing("previous.associations").
+						Build(),
+				},
+			},
+		},
+		"happy path with associations for CURRENT and PREVIOUS versions": {
+			init: func(m *mtlskeystore.Mock) {
+				mockClientCertificate(m, 1234, true, true, baseThirdPartyResponse, versionsResponseWithCurrentAndPreviousAssociations)
+			},
+			steps: []resource.TestStep{
+				{
+					Config: `
+						provider "akamai" {
+						  edgerc = "../../common/testutils/edgerc"
+						}
+
+						data "akamai_mtlskeystore_client_certificate" "test" {
+							certificate_id                = 1234
+							include_associated_properties = true
+							include_associations          = true
+						}`,
+					Check: currentAndPreviousChecker.
+						CheckEqual("include_associated_properties", "true").
+						CheckEqual("include_associations", "true").
+						CheckMissing("current.properties").
+						CheckMissing("previous.properties").
+						CheckEqual("current.associations.properties.#", "0").
+						CheckEqual("current.associations.environments.#", "1").
+						CheckEqual("current.associations.environments.0.environment_display_name", "Current Environment").
+						CheckEqual("previous.associations.properties.#", "1").
+						CheckEqual("previous.associations.properties.0.property_name", "previous-property").
+						CheckEqual("previous.associations.environments.#", "0").
+						Build(),
 				},
 			},
 		},
 		"happy path with AKAMAI signer certificate without CSR block": {
 			init: func(m *mtlskeystore.Mock) {
-				mockClientCertificate(m, 1234, false, baseAkamaiResponse, versionsResponseWithoutCSRBlock)
+				mockClientCertificate(m, 1234, false, false, baseAkamaiResponse, versionsResponseWithoutCSRBlock)
 			},
 			steps: []resource.TestStep{
 				{
@@ -623,7 +841,7 @@ func TestClientCertificateDataSource(t *testing.T) {
 	}
 }
 
-func mockClientCertificate(m *mtlskeystore.Mock, certificateID int64, includeProp bool, response *mtlskeystore.GetClientCertificateResponse, versionResponse *mtlskeystore.ListClientCertificateVersionsResponse) {
+func mockClientCertificate(m *mtlskeystore.Mock, certificateID int64, includeProp, includeAssociations bool, response *mtlskeystore.GetClientCertificateResponse, versionResponse *mtlskeystore.ListClientCertificateVersionsResponse) {
 	m.On("GetClientCertificate", testutils.MockContext, mtlskeystore.GetClientCertificateRequest{
 		CertificateID: certificateID,
 	}).Return(response, nil).Times(3)
@@ -631,5 +849,6 @@ func mockClientCertificate(m *mtlskeystore.Mock, certificateID int64, includePro
 	m.On("ListClientCertificateVersions", testutils.MockContext, mtlskeystore.ListClientCertificateVersionsRequest{
 		CertificateID:               certificateID,
 		IncludeAssociatedProperties: includeProp,
+		IncludeAssociations:         includeAssociations,
 	}).Return(versionResponse, nil).Times(3)
 }

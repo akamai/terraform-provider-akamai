@@ -1543,7 +1543,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 							KeyAlgorithm: testData.versions[0].keyAlgorithm,
 							Status:       testData.versions[0].status,
 							Associations: &mtlskeystore.CertificateVersionAssociations{
-								Environments: []mtlskeystore.DeliveryManagerEnvironment{
+								Environments: []mtlskeystore.AssociatedEnvironment{
 									{WorkspaceName: "my-site-ws1", EnvironmentName: "my-prod-env-1", EnvironmentVersion: 2},
 								},
 							},

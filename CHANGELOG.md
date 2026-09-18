@@ -90,6 +90,9 @@
     version is associated with Delivery Manager environments or Property Manager properties.
   * Added computed `associations_count` and `properties_count` to the `akamai_mtlskeystore_client_certificates` data source,
     providing each client certificate's usage counts.
+  * Added the optional `include_associations` argument to the `akamai_mtlskeystore_client_certificate` data source 
+    to return Property Manager properties and Delivery Manager environments for each certificate version through `associations`, 
+    including `environment_display_name` and `workspace_display_name`.
 
 
 
