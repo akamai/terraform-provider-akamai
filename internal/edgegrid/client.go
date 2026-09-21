@@ -17,6 +17,7 @@ import (
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/datastream"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/dns"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/domainownership"
+	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/eaa"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/edgeworkers"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/gtm"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/hapi"
@@ -61,6 +62,8 @@ type Client interface {
 	GetDNS() dns.DNS
 
 	GetDomainOwnership() domainownership.DomainOwnership
+
+	GetEAA() eaa.EAA
 
 	GetEdgeWorkers() edgeworkers.Edgeworkers
 
@@ -172,6 +175,11 @@ func (c *ClientImpl) GetDNS() dns.DNS {
 // GetDomainOwnership returns the Domain Ownership client for managing domain ownership.
 func (c *ClientImpl) GetDomainOwnership() domainownership.DomainOwnership {
 	return domainownership.Client(c.sess)
+}
+
+// GetEAA returns the EAA client for managing Enterprise Application Access.
+func (c *ClientImpl) GetEAA() eaa.EAA {
+	return eaa.Client(c.sess)
 }
 
 // GetEdgeWorkers returns the EdgeWorkers client for managing EdgeWorkers.
