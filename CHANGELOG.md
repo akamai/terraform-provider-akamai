@@ -97,6 +97,9 @@
 
 
 
+* EAA (Beta)
+  * Added the `akamai_eaa_pops` data source to list the EAA points of presence available to your account.
+
 
 
 
