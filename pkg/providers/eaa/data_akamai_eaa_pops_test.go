@@ -16,10 +16,6 @@ import (
 	"github.com/stretchr/testify/mock"
 )
 
-// readPhases is how often a data source is read within a single successful test step.
-// Steps that expect an error fail on the first read and mock the call `Once` instead.
-const readPhases = 3
-
 func mockListPops(m *eaa.Mock, offset int64, response *eaa.ListPopsResponse, err error) *mock.Call {
 	return m.On("ListPops", testutils.MockContext, eaa.ListPopsRequest{
 		Shared: "true",
