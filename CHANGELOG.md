@@ -98,6 +98,7 @@
 
 * EAA (Beta)
   * Added the `akamai_eaa_app_categories` data source to list the EAA application categories available on your contract.
+  * Added the `akamai_eaa_connectors` data source to list the EAA connectors available under a contract.
   * Added the `akamai_eaa_pops` data source to list the EAA points of presence available to your account.
 
 

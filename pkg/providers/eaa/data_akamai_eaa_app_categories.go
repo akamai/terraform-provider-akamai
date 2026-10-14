@@ -3,7 +3,6 @@ package eaa
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v14/pkg/eaa"
 	"github.com/akamai/terraform-provider-akamai/v11/pkg/common/tf"
@@ -53,7 +52,7 @@ func (d *appCategoriesDataSource) Schema(_ context.Context, _ datasource.SchemaR
 				Required:    true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
-					stringvalidator.RegexMatches(regexp.MustCompile(`\S`), "must not be blank"),
+					stringvalidator.RegexMatches(notBlank, "must not be blank"),
 				},
 			},
 			"appcategories": schema.ListNestedAttribute{

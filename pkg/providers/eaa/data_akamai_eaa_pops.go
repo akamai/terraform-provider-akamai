@@ -118,13 +118,12 @@ func (d *popsDataSource) Read(ctx context.Context, _ datasource.ReadRequest, res
 
 	var allPops []eaa.Pop
 	var offset int64
-	const pageSize int64 = 1000
 
 	for {
 		// `shared` is required and returns all POPs available to the user.
 		popsResp, err := client.ListPops(ctx, eaa.ListPopsRequest{
 			Shared: "true",
-			Limit:  pageSize,
+			Limit:  maxPageSize,
 			Offset: offset,
 		})
 		if err != nil {
