@@ -39,5 +39,6 @@ func (p *Subprovider) FrameworkDataSources() []func() datasource.DataSource {
 		NewAppCategoriesDataSource,
 		NewConnectorsDataSource,
 		NewPopsDataSource,
+		NewTLSCipherSuitesDataSource,
 	}
 }
