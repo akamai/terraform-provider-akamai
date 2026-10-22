@@ -38,6 +38,7 @@ func (p *Subprovider) FrameworkDataSources() []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		NewAppCategoriesDataSource,
 		NewConnectorsDataSource,
+		NewIDPsDataSource,
 		NewPopsDataSource,
 		NewTLSCipherSuitesDataSource,
 	}
