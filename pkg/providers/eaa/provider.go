@@ -30,7 +30,9 @@ func (p *Subprovider) SDKDataSources() map[string]*schema.Resource {
 
 // FrameworkResources returns the EAA resources implemented using terraform-plugin-framework.
 func (p *Subprovider) FrameworkResources() []func() resource.Resource {
-	return []func() resource.Resource{}
+	return []func() resource.Resource{
+		NewCACertificateResource,
+	}
 }
 
 // FrameworkDataSources returns the EAA data sources implemented using terraform-plugin-framework.

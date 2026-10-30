@@ -96,12 +96,16 @@
 
 
 * EAA (Beta)
-  * Added the `akamai_eaa_app_categories` data source to list the EAA application categories available on your contract.
-  * Added the `akamai_eaa_applications` data source to list the EAA applications available under a contract.
-  * Added the `akamai_eaa_connectors` data source to list the EAA connectors available under a contract.
-  * Added the `akamai_eaa_idps` data source, which lists identity providers with their associated directories and directory groups.
-  * Added the `akamai_eaa_pops` data source to list the EAA points of presence available to your account.
-  * Added the `akamai_eaa_tls_cipher_suites` data source to list the TLS cipher suites configured on an EAA application.
+  * The following data sources have been added:
+    * `akamai_eaa_app_categories` to list the EAA application categories available on your contract.
+    * `akamai_eaa_applications` to list the EAA applications available under a contract.
+    * `akamai_eaa_connectors` to list the EAA connectors available under a contract.
+    * `akamai_eaa_idps` lists identity providers with their associated directories and directory groups.
+    * `akamai_eaa_pops` to list the EAA points of presence available to your account.
+    * `akamai_eaa_tls_cipher_suites` to list the TLS cipher suites configured on an EAA application.
+  * The following resources have been added:
+    * `akamai_eaa_ca_certificate` to manage EAA CA certificates.
+ 
 
 
 
