@@ -105,7 +105,7 @@
     * `akamai_eaa_tls_cipher_suites` to list the TLS cipher suites configured on an EAA application.
   * The following resources have been added:
     * `akamai_eaa_ca_certificate` to manage EAA CA certificates.
- 
+    * `akamai_eaa_connector` to manage EAA connectors.
 
 
 
