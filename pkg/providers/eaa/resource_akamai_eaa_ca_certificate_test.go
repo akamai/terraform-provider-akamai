@@ -13,10 +13,7 @@ import (
 	tst "github.com/akamai/terraform-provider-akamai/v11/internal/test"
 	"github.com/akamai/terraform-provider-akamai/v11/pkg/common/test"
 	"github.com/akamai/terraform-provider-akamai/v11/pkg/common/testutils"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	fwresource "github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
-	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -110,7 +107,7 @@ func mockCreateCACertificate(m *eaa.Mock, contractID, name, cert string, respons
 			Cert:     cert,
 			Password: new(""),
 		},
-	}).Return(response, err)
+	}).Return(certificateWriteResponse(response), err)
 }
 
 func mockGetCACertificate(m *eaa.Mock, uuidURL, contractID string, response *eaa.CertificateResponse, err error) *mock.Call {
@@ -132,7 +129,7 @@ func mockUpdateCACertificate(m *eaa.Mock, uuidURL, contractID, name, cert string
 			PrivateKey: "",
 			Password:   new(""),
 		},
-	}).Return(response, err)
+	}).Return(certificateWriteResponse(response), err)
 }
 
 func mockDeleteCACertificate(m *eaa.Mock, uuidURL, contractID string, err error) *mock.Call {
@@ -697,27 +694,24 @@ func TestResCACertificate(t *testing.T) {
 		"error - non-PEM cert is rejected": {
 			steps: []resource.TestStep{
 				{
-					Config: testutils.LoadFixtureString(t, "testdata/TestResCACertificate/invalid_cert.tf"),
-					ExpectError: tst.ErrPattern(`(?s)Invalid Certificate.*` + regexp.QuoteMeta(
-						`certificate content must be PEM-encoded (-----BEGIN CERTIFICATE-----); binary formats such as DER, PKCS12, and PFX are not supported`)),
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResCACertificate/invalid_cert.tf"),
+					ExpectError: tst.ErrPattern(`(?s)Invalid Attribute Value Match.*Attribute cert must be in PEM format`),
 				},
 			},
 		},
 		"error - PEM that is not a certificate is rejected": {
 			steps: []resource.TestStep{
 				{
-					Config: testutils.LoadFixtureString(t, "testdata/TestResCACertificate/unsupported_pem.tf"),
-					ExpectError: tst.ErrPattern(`(?s)Invalid Certificate.*` + regexp.QuoteMeta(
-						`unsupported PEM type; only -----BEGIN CERTIFICATE----- is accepted`)),
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResCACertificate/unsupported_pem.tf"),
+					ExpectError: tst.ErrPattern(`(?s)Invalid Attribute Value Match.*Attribute cert must be in PEM format`),
 				},
 			},
 		},
 		"error - cert without END line is rejected": {
 			steps: []resource.TestStep{
 				{
-					Config: testutils.LoadFixtureString(t, "testdata/TestResCACertificate/missing_end_cert.tf"),
-					ExpectError: tst.ErrPattern(`(?s)Invalid Certificate.*` + regexp.QuoteMeta(
-						`certificate content must end with -----END CERTIFICATE-----`)),
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResCACertificate/missing_end_cert.tf"),
+					ExpectError: tst.ErrPattern(`(?s)Invalid Attribute Value Match.*Attribute cert must be in PEM format`),
 				},
 			},
 		},
@@ -938,75 +932,6 @@ func TestResCACertificate(t *testing.T) {
 			})
 
 			client.EAA.AssertExpectations(t)
-		})
-	}
-}
-
-func TestPEMCertificateValidator(t *testing.T) {
-	t.Parallel()
-
-	const notPEM = "certificate content must be PEM-encoded (-----BEGIN CERTIFICATE-----); binary formats such as DER, PKCS12, and PFX are not supported"
-
-	tests := map[string]struct {
-		value         types.String
-		expectedError string
-	}{
-		"certificate": {
-			value: types.StringValue("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"),
-		},
-		"certificate with surrounding whitespace": {
-			value: types.StringValue("\n   -----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n  "),
-		},
-		"certificate chain": {
-			value: types.StringValue("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE-----\n"),
-		},
-		"certificate without END line": {
-			value:         types.StringValue("-----BEGIN CERTIFICATE-----\nMIIB\n"),
-			expectedError: "certificate content must end with -----END CERTIFICATE-----",
-		},
-		"certificate ending with another PEM type": {
-			value:         types.StringValue("-----BEGIN CERTIFICATE-----\nMIIB\n-----END PRIVATE KEY-----\n"),
-			expectedError: "certificate content must end with -----END CERTIFICATE-----",
-		},
-		"null value is skipped": {
-			value: types.StringNull(),
-		},
-		"unknown value is skipped": {
-			value: types.StringUnknown(),
-		},
-		"other PEM type": {
-			value:         types.StringValue("-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----\n"),
-			expectedError: "unsupported PEM type; only -----BEGIN CERTIFICATE----- is accepted",
-		},
-		"not PEM": {
-			value:         types.StringValue("MIIB"),
-			expectedError: notPEM,
-		},
-		"empty value": {
-			value:         types.StringValue(""),
-			expectedError: notPEM,
-		},
-		"whitespace-only value": {
-			value:         types.StringValue("   \n"),
-			expectedError: notPEM,
-		},
-	}
-
-	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			req := validator.StringRequest{Path: path.Root("cert"), ConfigValue: tc.value}
-			resp := &validator.StringResponse{}
-			pemCertificateValidator{}.ValidateString(context.Background(), req, resp)
-
-			if tc.expectedError == "" {
-				assert.False(t, resp.Diagnostics.HasError(), "unexpected diagnostics: %v", resp.Diagnostics)
-				return
-			}
-			assert.Equal(t, 1, resp.Diagnostics.ErrorsCount())
-			assert.Equal(t, "Invalid Certificate", resp.Diagnostics.Errors()[0].Summary())
-			assert.Equal(t, tc.expectedError, resp.Diagnostics.Errors()[0].Detail())
 		})
 	}
 }

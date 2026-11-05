@@ -11,6 +11,7 @@ import (
 	"github.com/akamai/terraform-provider-akamai/v11/internal/text"
 	"github.com/akamai/terraform-provider-akamai/v11/pkg/common/date"
 	"github.com/akamai/terraform-provider-akamai/v11/pkg/common/tf"
+	"github.com/akamai/terraform-provider-akamai/v11/pkg/common/tf/validators"
 	"github.com/akamai/terraform-provider-akamai/v11/pkg/meta"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -100,7 +101,10 @@ func (r *caCertificateResource) Schema(_ context.Context, _ resource.SchemaReque
 			"cert": schema.StringAttribute{
 				Description: "The PEM-encoded CA certificate content. Use `file()` to read it from disk.",
 				Required:    true,
-				Validators:  []validator.String{pemCertificateValidator{}},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(validators.ToolchainPEMRegex,
+						fmt.Sprintf("must be in PEM format: '%s'", validators.ToolchainPEMRegex)),
+				},
 			},
 			"password": schema.StringAttribute{
 				Description:        "The certificate password. Defaults to an empty string. It has no effect: CA certificates have no private key, so the value is kept in state only and an empty string is always sent to the API.",

@@ -106,6 +106,7 @@
   * The following resources have been added:
     * `akamai_eaa_ca_certificate` to manage EAA CA certificates.
     * `akamai_eaa_connector` to manage EAA connectors.
+    * `akamai_eaa_custom_app_certificate` to manage EAA custom app certificate
 
 
 

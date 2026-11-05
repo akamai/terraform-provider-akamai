@@ -33,6 +33,7 @@ func (p *Subprovider) FrameworkResources() []func() resource.Resource {
 	return []func() resource.Resource{
 		NewCACertificateResource,
 		NewConnectorResource,
+		NewCustomAppCertificateResource,
 	}
 }
 
