@@ -55,7 +55,7 @@ func BuildActionConfig(ctx context.Context, t *testing.T, a action.Action, attrs
 func InvokeTestAction(ctx context.Context, t *testing.T, a action.Action, attrs map[string]tftypes.Value) (*action.InvokeResponse, []string) {
 	t.Helper()
 
-	progress := []string{}
+	var progress []string
 	resp := &action.InvokeResponse{
 		SendProgress: func(e action.InvokeProgressEvent) {
 			progress = append(progress, e.Message)
@@ -63,17 +63,6 @@ func InvokeTestAction(ctx context.Context, t *testing.T, a action.Action, attrs 
 	}
 	a.Invoke(ctx, action.InvokeRequest{Config: BuildActionConfig(ctx, t, a, attrs)}, resp)
 	return resp, progress
-}
-
-// AssertActionProgress asserts that the collected progress messages equal expected exactly, in order.
-func AssertActionProgress(t *testing.T, expected, progress []string) {
-	t.Helper()
-
-	if len(expected) == 0 {
-		assert.Empty(t, progress)
-		return
-	}
-	assert.Equal(t, expected, progress)
 }
 
 // Diagnostic pairs a diagnostic's summary and detail for comparison in tests.
@@ -95,8 +84,8 @@ func Diagnostics(summaryDetailPairs ...string) []Diagnostic {
 	return diags
 }
 
-// AssertActionDiagnostics asserts that diags contains exactly the given error and warning Diagnostics, regardless
-// of order.
+// AssertActionDiagnostics asserts that diags contains exactly the given error and warning Diagnostics, in order
+// (relative to others of the same severity).
 func AssertActionDiagnostics(t *testing.T, diags diag.Diagnostics, expectedErrors, expectedWarnings []Diagnostic) {
 	t.Helper()
 
@@ -110,6 +99,6 @@ func AssertActionDiagnostics(t *testing.T, diags diag.Diagnostics, expectedError
 			gotWarnings = append(gotWarnings, item)
 		}
 	}
-	assert.ElementsMatch(t, expectedErrors, gotErrors, "unexpected errors")
-	assert.ElementsMatch(t, expectedWarnings, gotWarnings, "unexpected warnings")
+	assert.Equal(t, expectedErrors, gotErrors, "unexpected errors")
+	assert.Equal(t, expectedWarnings, gotWarnings, "unexpected warnings")
 }

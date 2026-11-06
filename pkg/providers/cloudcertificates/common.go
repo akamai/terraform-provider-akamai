@@ -6,9 +6,30 @@ import (
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/tf"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	resourceschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
+
+// addValidationWarnings forwards each warning in results (if any) to diags as a Terraform diagnostic warning.
+func addValidationWarnings(diags *diag.Diagnostics, results *cloudcertificates.ValidationResults) {
+	if results == nil {
+		return
+	}
+	for _, w := range results.Warnings {
+		diags.AddWarning(w.Title, w.Detail)
+	}
+}
+
+// addUploadValidationWarnings forwards each warning in results (if any) to diags as a Terraform diagnostic warning.
+func addUploadValidationWarnings(diags *diag.Diagnostics, results *cloudcertificates.UploadValidationResults) {
+	if results == nil {
+		return
+	}
+	for _, w := range results.Warnings {
+		diags.AddWarning(w.Title, w.Detail)
+	}
+}
 
 // Model structs and mapping helpers in this file are shared by multiple data sources and resources
 // in this package.

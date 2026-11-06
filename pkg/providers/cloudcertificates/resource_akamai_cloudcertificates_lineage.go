@@ -420,15 +420,14 @@ func (r *lineageResource) Create(ctx context.Context, req resource.CreateRequest
 	// Surface DOM-validation warnings (e.g. unvalidated SANs) directly as diagnostics: GetLineage never returns
 	// them on subsequent reads, so storing them in state would just go stale after the first refresh.
 	if created.ValidationResults != nil {
-		for _, w := range created.ValidationResults.Warnings {
-			detail := w.Detail
+		for i, w := range created.ValidationResults.Warnings {
 			if w.Type == lineageActivationReminderWarningType {
-				detail += " This is expected for every newly created lineage - if your configuration also activates it " +
+				created.ValidationResults.Warnings[i].Detail += " This is expected for every newly created lineage - if your configuration also activates it " +
 					"(e.g. via akamai_cloudcertificates_activation) and that succeeds, you can safely ignore this warning."
 			}
-			resp.Diagnostics.AddWarning(w.Title, detail)
 		}
 	}
+	addValidationWarnings(&resp.Diagnostics, created.ValidationResults)
 
 	data, diags := mapLineageToResourceModel(ctx, (*cloudcertificates.Lineage)(created))
 	resp.Diagnostics.Append(diags...)
@@ -462,6 +461,7 @@ func (r *lineageResource) Read(ctx context.Context, req resource.ReadRequest, re
 		resp.Diagnostics.AddError("Failed to read lineage", err.Error())
 		return
 	}
+	addValidationWarnings(&resp.Diagnostics, lineage.ValidationResults)
 
 	data, diags := mapLineageToResourceModel(ctx, (*cloudcertificates.Lineage)(lineage))
 	resp.Diagnostics.Append(diags...)
@@ -527,6 +527,7 @@ func (r *lineageResource) Update(ctx context.Context, req resource.UpdateRequest
 			state.Head, state.CurrentProduction, state.PreviousProduction, state.CurrentStaging
 		data.SigningTarget = state.SigningTarget
 	} else {
+		addValidationWarnings(&resp.Diagnostics, lineage.ValidationResults)
 		data, diags = mapLineageToResourceModel(ctx, (*cloudcertificates.Lineage)(lineage))
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {

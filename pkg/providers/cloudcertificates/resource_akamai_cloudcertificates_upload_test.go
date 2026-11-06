@@ -1125,6 +1125,80 @@ func TestUploadResource(t *testing.T) {
 				},
 			},
 		},
+		"happy path - read removes state when the generation has been ABANDONED": {
+			init: func(m *cloudcertificates.Mock) {
+				m.On("GetLineage", testutils.MockContext, cloudcertificates.GetLineageRequest{
+					LineageID:         500001,
+					ExpandGenerations: []cloudcertificates.ExpandGenerations{cloudcertificates.ExpandGenerationsHead, cloudcertificates.ExpandGenerationsCurrentProduction},
+				}).Return(getLineageHeadOnly(), nil).Times(3)
+				// pre-upload check: neither configured algorithm already has an accepted signed certificate
+				m.On("GetGeneration", testutils.MockContext, cloudcertificates.GetGenerationRequest{LineageID: 500001, GenerationID: 2912}).
+					Return(getGenerationNoneSigned(), nil).Once()
+				m.On("UploadSignedCertificate", testutils.MockContext, uploadRSARequest()).
+					Return(uploadRSAResponse(), nil).Once()
+				// Create's own refetch
+				m.On("GetGeneration", testutils.MockContext, cloudcertificates.GetGenerationRequest{LineageID: 500001, GenerationID: 2912}).
+					Return(getGenerationRSAOnly(), nil).Once()
+				// Read's one and only invocation (the post-apply consistency check): the generation still exists but
+				// reports ABANDONED, so Read drops the resource instead of treating it as current.
+				// GetLineage keeps returning the same head, so only Read's ABANDONED check can drop the resource here.
+				abandoned := getGenerationRSAOnly()
+				abandoned.GenerationStatus = string(cloudcertificates.GenerationStatusAbandoned)
+				m.On("GetGeneration", testutils.MockContext, cloudcertificates.GetGenerationRequest{LineageID: 500001, GenerationID: 2912}).
+					Return(abandoned, nil).Once()
+			},
+			steps: []resource.TestStep{
+				{
+					Config:             testutils.LoadFixtureString(t, "testdata/TestResourceCloudCertificatesUpload/create_rsa.tf"),
+					Check:              test.NewStateChecker(dsName).CheckEqual("algorithms.%", "1").Build(),
+					ExpectNonEmptyPlan: true,
+				},
+			},
+		},
+		"happy path - generation ABANDONED and head moved on, read removes state and the upload is created again on the new head": {
+			init: func(m *cloudcertificates.Mock) {
+				resp := getLineageHeadOnly()
+				m.On("GetLineage", testutils.MockContext, cloudcertificates.GetLineageRequest{
+					LineageID:         500001,
+					ExpandGenerations: []cloudcertificates.ExpandGenerations{cloudcertificates.ExpandGenerationsHead, cloudcertificates.ExpandGenerationsCurrentProduction},
+				}).Return(resp, nil).Times(7)
+
+				// step 1: Create on the original head generation 2912, then perform the post-apply consistency check.
+				m.On("GetGeneration", testutils.MockContext, cloudcertificates.GetGenerationRequest{LineageID: 500001, GenerationID: 2912}).
+					Return(getGenerationNoneSigned(), nil).Once()
+				m.On("UploadSignedCertificate", testutils.MockContext, uploadRSARequest()).
+					Return(uploadRSAResponse(), nil).Once()
+				m.On("GetGeneration", testutils.MockContext, cloudcertificates.GetGenerationRequest{LineageID: 500001, GenerationID: 2912}).
+					Return(getGenerationRSAOnly(), nil).Twice()
+
+				// step 2's refresh: generation 2912 still exists but reports ABANDONED, and the lineage's head has
+				// moved on to 3050. Read drops the resource, so the plan becomes a plain create.
+				abandoned := getGenerationRSAOnly()
+				abandoned.GenerationStatus = string(cloudcertificates.GenerationStatusAbandoned)
+				m.On("GetGeneration", testutils.MockContext, cloudcertificates.GetGenerationRequest{LineageID: 500001, GenerationID: 2912}).
+					Return(abandoned, nil).Run(func(mock.Arguments) {
+					resp.Head = getLineageNewHead().Head
+				}).Once()
+
+				// step 2's Create binds a new instance to the new head generation 3050
+				m.On("GetGeneration", testutils.MockContext, cloudcertificates.GetGenerationRequest{LineageID: 500001, GenerationID: 3050}).
+					Return(getGenerationNoneSignedForGeneration(3050), nil).Once()
+				m.On("UploadSignedCertificate", testutils.MockContext, uploadRSARequestForGeneration(3050)).
+					Return(uploadRSAResponseForGeneration(3050), nil).Once()
+				m.On("GetGeneration", testutils.MockContext, cloudcertificates.GetGenerationRequest{LineageID: 500001, GenerationID: 3050}).
+					Return(getGenerationRSAOnlyForGeneration(3050), nil).Twice()
+			},
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResourceCloudCertificatesUpload/create_rsa.tf"),
+					Check:  test.NewStateChecker(dsName).CheckEqual("generation_id", "2912").Build(),
+				},
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResourceCloudCertificatesUpload/create_rsa.tf"),
+					Check:  test.NewStateChecker(dsName).CheckEqual("generation_id", "3050").Build(),
+				},
+			},
+		},
 		"happy path - generation gone, lineage has a new head to import, resource removed with a warning then re-imported": {
 			init: func(m *cloudcertificates.Mock) {
 				resp := getLineageHeadOnly()

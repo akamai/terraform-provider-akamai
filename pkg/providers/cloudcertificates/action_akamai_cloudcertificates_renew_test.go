@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/tfversion"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestRenewActionInvoke(t *testing.T) {
@@ -130,7 +131,7 @@ func TestRenewActionInvoke(t *testing.T) {
 			})
 
 			testutils.AssertActionDiagnostics(t, resp.Diagnostics, tc.expectedErrors, tc.expectedWarnings)
-			testutils.AssertActionProgress(t, tc.expectedProgress, progress)
+			assert.Equal(t, tc.expectedProgress, progress)
 			client.CloudCertificates.AssertExpectations(t)
 		})
 	}

@@ -574,7 +574,7 @@ func TestForceCertificateRenewalActionUnitTests(t *testing.T) {
 					assert.Empty(t, resp.Diagnostics.Warnings())
 				}
 
-				testutils.AssertActionProgress(t, tc.expected.progress, progress)
+				assert.Equal(t, tc.expected.progress, progress)
 
 				client.CPS.AssertExpectations(t)
 			})
