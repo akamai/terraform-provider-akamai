@@ -184,8 +184,8 @@
 
 
 
-
-
+* Cloud Certificates (Beta)
+  * Fixed the `akamai_cloudcertificates_lineage` resource's plan-time name-conflict check incorrectly blocking a terraform plan/apply with a Lineage Name Conflict error whenever a RequiresReplace attribute (e.g. subject, key_specs, sans) changed alongside an explicit, unchanged lineage_name ([I#807](https://github.com/akamai/terraform-provider-akamai/issues/807)).
 
 
 

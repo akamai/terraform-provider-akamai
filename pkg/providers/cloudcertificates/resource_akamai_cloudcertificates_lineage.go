@@ -588,13 +588,13 @@ func (r *lineageResource) ImportState(ctx context.Context, req resource.ImportSt
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("lineage_id"), lineageID)...)
 }
 
-// ModifyPlan checks for a lineage name conflict ahead of apply, so the user gets an early diagnostic instead of
-// discovering it only when CreateLineage/RenameLineage fails. This is a best-effort check only: the name could
-// still be taken (or freed) between plan and apply, so CreateLineage/RenameLineage's own error handling remains
+// ModifyPlan checks for a lineage name conflict ahead of apply on in-place renames only, so the user gets an
+// early diagnostic instead of discovering it only when RenameLineage fails. This is a best-effort check only:
+// the name could still be taken (or freed) between plan and apply, so RenameLineage's own error handling remains
 // the authoritative guard.
 func (r *lineageResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	if modifiers.IsDelete(req) {
-		return // destroy plan
+	if !modifiers.IsUpdate(req) {
+		return // create (including the create half of a replacement) or destroy plan
 	}
 
 	var plan lineageResourceModel
@@ -605,14 +605,12 @@ func (r *lineageResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 		return
 	}
 
-	if modifiers.IsUpdate(req) {
-		var state lineageResourceModel
-		if resp.Diagnostics.Append(req.State.Get(ctx, &state)...); resp.Diagnostics.HasError() {
-			return
-		}
-		if state.LineageName.ValueString() == plan.LineageName.ValueString() {
-			return // name unchanged, nothing to check
-		}
+	var state lineageResourceModel
+	if resp.Diagnostics.Append(req.State.Get(ctx, &state)...); resp.Diagnostics.HasError() {
+		return
+	}
+	if state.LineageName.ValueString() == plan.LineageName.ValueString() {
+		return // name unchanged, nothing to check
 	}
 
 	name := plan.LineageName.ValueString()
