@@ -3,7 +3,7 @@ package eaa
 import (
 	"testing"
 
-	"github.com/akamai/terraform-provider-akamai/v11/pkg/common/testutils"
+	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/testutils"
 )
 
 // readPhases is how often a data source is read within a single successful test step.

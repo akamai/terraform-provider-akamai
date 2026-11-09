@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/akamai/terraform-provider-akamai/v11/pkg/common/tf"
+	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/tf"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
 

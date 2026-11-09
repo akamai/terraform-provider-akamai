@@ -2,6 +2,7 @@
 package providers
 
 import (
+	// This is where providers are imported, so they can register themselves
 	_ "github.com/akamai/terraform-provider-akamai/v12/pkg/providers/accountprotection"
 	_ "github.com/akamai/terraform-provider-akamai/v12/pkg/providers/apidefinitions"
 	_ "github.com/akamai/terraform-provider-akamai/v12/pkg/providers/appsec"
