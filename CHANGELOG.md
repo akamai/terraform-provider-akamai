@@ -373,6 +373,12 @@
 #### FEATURES/ENHANCEMENTS:
 
 * Appsec
+  * Added the `akamai_appsec_behavioral_ddos_profile` resource to manage Behavioral DDoS (BDE) protection profiles within a security configuration.
+  * Added the `akamai_appsec_behavioral_ddos_action` resource to manage the action assigned to a BDE profile within a security policy.
+  * Added the `akamai_appsec_behavioral_ddos_profile` data source to retrieve details about a specific BDE profile.
+  * Added the `akamai_appsec_behavioral_ddos_profiles` data source to list all BDE profiles for a security configuration.
+  * Added the `akamai_appsec_behavioral_ddos_action` data source to retrieve the action for a specific BDE profile within a security policy.
+  * Added the `akamai_appsec_behavioral_ddos_actions` data source to list all BDE profile actions for a security policy.
   * Changed the following resources to store JSON attributes in state in a normalized form (sorted keys, no extra whitespace) at read time:
     * `akamai_appsec_advanced_settings_attack_payload_logging`
     * `akamai_appsec_advanced_settings_logging`
