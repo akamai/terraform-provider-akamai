@@ -18,6 +18,15 @@
       "riskScoreGroupId": "XSS_AI",
       "ruleDescription": "Cross-Site Scripting attacks are a type of injection problem, in which malicious scripts are injected into otherwise benign web sites.",
       "action": "none"
+    },
+    {
+      "ruleId": 3001002,
+      "ruleVersion": 1,
+      "title": "AI-Detected CMD Injection Attack",
+      "ruleGroup": "AI-Detected CMD Injection",
+      "riskScoreGroupId": "CMD_AI",
+      "ruleDescription": "Command injection attacks are a type of injection where the goal is execution of arbitrary commands on the host operating system via a vulnerable application.",
+      "action": "none"
     }
   ]
 }
