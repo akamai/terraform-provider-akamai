@@ -124,6 +124,8 @@
 
 
 
+* DNS
+  * Improved validation of `DNSKEY` records in the `akamai_dns_record` resource: `algorithm` now accepts values from `0` to `255`; invalid `flags` produce a clearer error; `protocol` must be between `0` and `255`; and a warning is displayed when a `protocol` other than `3` is configured.
 
 
 

@@ -24,6 +24,7 @@ import (
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/log"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/meta"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/providers/dns/internal/txtrecord"
+	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
@@ -61,7 +62,45 @@ func resourceDNSv2Record(config dnsRecordResourceConfig) *schema.Resource {
 			StateContext: resourceDNSRecordImport,
 		},
 		Schema: getResourceDNSRecordSchema(),
+		ValidateRawResourceConfigFuncs: []schema.ValidateRawResourceConfigFunc{
+			validateDNSKEYProtocolRawConfig,
+		},
 	}
+}
+
+func validateDNSKEYProtocolRawConfig(_ context.Context, req schema.ValidateResourceConfigFuncRequest, resp *schema.ValidateResourceConfigFuncResponse) {
+	if !req.RawConfig.IsKnown() || req.RawConfig.IsNull() {
+		return
+	}
+
+	recordType := req.RawConfig.GetAttr("recordtype")
+	if !recordType.IsKnown() || recordType.IsNull() || recordType.AsString() != RRTypeDnskey {
+		return
+	}
+
+	protocol := req.RawConfig.GetAttr("protocol")
+	if !protocol.IsKnown() {
+		return
+	}
+	if protocol.IsNull() {
+		resp.Diagnostics = append(resp.Diagnostics, diag.Diagnostic{
+			Severity:      diag.Error,
+			Summary:       "DNSKEY protocol is required",
+			Detail:        "Configuration argument protocol must be set for DNSKEY",
+			AttributePath: cty.GetAttrPath("protocol"),
+		})
+		return
+	}
+	if protocol.Equals(cty.NumberIntVal(3)).True() {
+		return
+	}
+
+	resp.Diagnostics = append(resp.Diagnostics, diag.Diagnostic{
+		Severity:      diag.Warning,
+		Summary:       "DNSKEY protocol should be 3",
+		Detail:        fmt.Sprintf("Configured DNSKEY protocol is %s; other values may be rejected by DNS servers.", protocol.AsBigFloat().String()),
+		AttributePath: cty.GetAttrPath("protocol"),
+	})
 }
 
 func getResourceDNSRecordSchema() map[string]*schema.Schema {
@@ -2463,8 +2502,11 @@ func checkDnskeyRecord(d *schema.ResourceData) error {
 	if err != nil && !errors.Is(err, tf.ErrNotFound) {
 		return err
 	}
-	protocol, err := tf.GetIntValue("protocol", d)
-	if err != nil && !errors.Is(err, tf.ErrNotFound) {
+	protocol, err := tf.GetInt64Value("protocol", tf.NewRawConfig(d))
+	if err != nil {
+		if errors.Is(err, tf.ErrNotFound) {
+			return fmt.Errorf("configuration argument protocol must be set for DNSKEY")
+		}
 		return err
 	}
 	algorithm, err := tf.GetIntValue("algorithm", d)
@@ -2477,15 +2519,15 @@ func checkDnskeyRecord(d *schema.ResourceData) error {
 	}
 
 	if flags != 0 && flags != 256 && flags != 257 {
-		return fmt.Errorf("configuration argument flags must not be %v for DNSKEY", flags)
+		return fmt.Errorf("configuration argument flags for DNSKEY must be 0, 256, or 257, got %d", flags)
 	}
 
-	if protocol == 0 {
-		return fmt.Errorf("configuration argument protocol must be set for DNSKEY")
+	if protocol < 0 || protocol > 255 {
+		return fmt.Errorf("configuration argument protocol must be between 0 and 255 for DNSKEY, got %d", protocol)
 	}
 
-	if algorithm == 10 {
-		return fmt.Errorf("configuration argument algorithm must not be %v for DNSKEY", algorithm)
+	if algorithm < 0 || algorithm > 255 {
+		return fmt.Errorf("configuration argument algorithm must be between 0 and 255 for DNSKEY, got %d", algorithm)
 	}
 
 	if key == "" {

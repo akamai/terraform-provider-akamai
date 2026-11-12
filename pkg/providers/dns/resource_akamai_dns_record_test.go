@@ -15,7 +15,10 @@ import (
 	"github.com/akamai/terraform-provider-akamai/v12/internal/edgegrid"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/test"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/testutils"
+	"github.com/hashicorp/go-cty/cty"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	testconfig "github.com/hashicorp/terraform-plugin-testing/config"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -137,6 +140,151 @@ func TestResDnsRecord(t *testing.T) {
 					Config: testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/update_basic.tf"),
 					Check: resource.ComposeTestCheckFunc(
 						resource.TestCheckResourceAttr(dataSourceName, "recordtype", "A"),
+					),
+				},
+			},
+		})
+
+		client.DNS.AssertExpectations(t)
+	})
+
+	t.Run("DNSKEY record lifecycle", func(t *testing.T) {
+		t.Parallel()
+		client := edgegrid.NewTestClient()
+
+		name := "exampleterraform.io"
+		createTarget := []string{"256 3 10 AQAB"}
+		updateTarget := []string{"257 2 255 AQAB"}
+		zeroProtocolTarget := []string{"257 0 255 AQAB"}
+
+		// read
+		client.DNS.On("GetRecord", testutils.MockContext, dns.GetRecordRequest{Zone: name, Name: name, RecordType: "DNSKEY"}).
+			Return(nil, notFound).Once()
+
+		// create
+		client.DNS.On("CreateRecord", testutils.MockContext, dns.CreateRecordRequest{
+			Record: &dns.RecordBody{
+				Name:       name,
+				RecordType: "DNSKEY",
+				TTL:        ptr.To(300),
+				Active:     false,
+				Target:     createTarget,
+			},
+			Zone:    name,
+			RecLock: []bool{false},
+		}).Return(nil).Once()
+
+		// read
+		client.DNS.On("GetRecord", testutils.MockContext, dns.GetRecordRequest{Zone: name, Name: name, RecordType: "DNSKEY"}).
+			Return(&dns.GetRecordResponse{
+				Name:       name,
+				RecordType: "DNSKEY",
+				TTL:        300,
+				Active:     false,
+				Target:     createTarget,
+			}, nil).Times(4)
+		client.DNS.On("ParseRData", testutils.MockContext, "DNSKEY", createTarget).
+			Return(dnsClient.ParseRData(context.Background(), "DNSKEY", createTarget)).Times(3)
+		client.DNS.On("ProcessRdata", testutils.MockContext, createTarget, "DNSKEY").
+			Return(dnsClient.ProcessRdata(context.Background(), createTarget, "DNSKEY")).Times(4)
+
+		// update
+		client.DNS.On("UpdateRecord", testutils.MockContext, dns.UpdateRecordRequest{
+			Record: &dns.RecordBody{
+				Name:       name,
+				RecordType: "DNSKEY",
+				TTL:        ptr.To(300),
+				Active:     false,
+				Target:     updateTarget,
+			},
+			Zone:    name,
+			RecLock: []bool{false},
+		}).Return(nil).Once()
+
+		// read
+		client.DNS.On("GetRecord", testutils.MockContext, dns.GetRecordRequest{Zone: name, Name: name, RecordType: "DNSKEY"}).
+			Return(&dns.GetRecordResponse{
+				Name:       name,
+				RecordType: "DNSKEY",
+				TTL:        300,
+				Active:     false,
+				Target:     updateTarget,
+			}, nil).Times(4)
+		client.DNS.On("ParseRData", testutils.MockContext, "DNSKEY", updateTarget).
+			Return(dnsClient.ParseRData(context.Background(), "DNSKEY", updateTarget)).Times(3)
+		client.DNS.On("ProcessRdata", testutils.MockContext, updateTarget, "DNSKEY").
+			Return(dnsClient.ProcessRdata(context.Background(), updateTarget, "DNSKEY")).Times(4)
+
+		client.DNS.On("UpdateRecord", testutils.MockContext, dns.UpdateRecordRequest{
+			Record: &dns.RecordBody{
+				Name:       name,
+				RecordType: "DNSKEY",
+				TTL:        ptr.To(300),
+				Active:     false,
+				Target:     zeroProtocolTarget,
+			},
+			Zone:    name,
+			RecLock: []bool{false},
+		}).Return(nil).Once()
+		client.DNS.On("GetRecord", testutils.MockContext, dns.GetRecordRequest{Zone: name, Name: name, RecordType: "DNSKEY"}).
+			Return(&dns.GetRecordResponse{
+				Name:       name,
+				RecordType: "DNSKEY",
+				TTL:        300,
+				Active:     false,
+				Target:     zeroProtocolTarget,
+			}, nil).Times(2)
+		client.DNS.On("ParseRData", testutils.MockContext, "DNSKEY", zeroProtocolTarget).
+			Return(dnsClient.ParseRData(context.Background(), "DNSKEY", zeroProtocolTarget)).Times(2)
+		client.DNS.On("ProcessRdata", testutils.MockContext, zeroProtocolTarget, "DNSKEY").
+			Return(dnsClient.ProcessRdata(context.Background(), zeroProtocolTarget, "DNSKEY")).Times(2)
+
+		// delete
+		client.DNS.On("DeleteRecord", testutils.MockContext, dns.DeleteRecordRequest{
+			Zone: name, Name: name, RecordType: "DNSKEY", RecLock: []bool{false},
+		}).Return(nil).Once()
+
+		resourceName := "akamai_dns_record.dnskey_record"
+		resource.UnitTest(t, resource.TestCase{
+			ProtoV6ProviderFactories: testutils.NewTestProtoV6SDKProviderFactory(client, newSubproviderWithConfig(testSubproviderConfig())),
+			Steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/dnskey/algorithm_10.tf"),
+					Check: resource.ComposeTestCheckFunc(
+						resource.TestCheckResourceAttr(resourceName, "zone", name),
+						resource.TestCheckResourceAttr(resourceName, "name", name),
+						resource.TestCheckResourceAttr(resourceName, "recordtype", "DNSKEY"),
+						resource.TestCheckResourceAttr(resourceName, "ttl", "300"),
+						resource.TestCheckResourceAttr(resourceName, "flags", "256"),
+						resource.TestCheckResourceAttr(resourceName, "protocol", "3"),
+						resource.TestCheckResourceAttr(resourceName, "algorithm", "10"),
+						resource.TestCheckResourceAttr(resourceName, "key", "AQAB"),
+					),
+				},
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/dnskey/algorithm_255.tf"),
+					Check: resource.ComposeTestCheckFunc(
+						resource.TestCheckResourceAttr(resourceName, "zone", name),
+						resource.TestCheckResourceAttr(resourceName, "name", name),
+						resource.TestCheckResourceAttr(resourceName, "recordtype", "DNSKEY"),
+						resource.TestCheckResourceAttr(resourceName, "ttl", "300"),
+						resource.TestCheckResourceAttr(resourceName, "flags", "257"),
+						resource.TestCheckResourceAttr(resourceName, "protocol", "2"),
+						resource.TestCheckResourceAttr(resourceName, "algorithm", "255"),
+						resource.TestCheckResourceAttr(resourceName, "key", "AQAB"),
+					),
+				},
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/dnskey/protocol_zero.tf"),
+					Check: resource.ComposeTestCheckFunc(
+						resource.TestCheckResourceAttr(resourceName, "zone", name),
+						resource.TestCheckResourceAttr(resourceName, "name", name),
+						resource.TestCheckResourceAttr(resourceName, "recordtype", "DNSKEY"),
+						resource.TestCheckResourceAttr(resourceName, "ttl", "300"),
+						resource.TestCheckResourceAttr(resourceName, "flags", "257"),
+						resource.TestCheckResourceAttr(resourceName, "protocol", "0"),
+						resource.TestCheckResourceAttr(resourceName, "algorithm", "255"),
+						resource.TestCheckResourceAttr(resourceName, "key", "AQAB"),
 					),
 				},
 			},
@@ -2368,6 +2516,214 @@ func TestMXRecord(t *testing.T) {
 				Steps:                    test.steps,
 			})
 			client.DNS.AssertExpectations(t)
+		})
+	}
+}
+
+func TestDNSKEYRecordValidation(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		flags         int
+		omitFlags     bool
+		protocol      int
+		omitProtocol  bool
+		algorithm     int
+		expectedError string
+	}{
+		"omitted flags": {omitFlags: true, protocol: 3, algorithm: 8},
+		"flags zero":    {flags: 0, protocol: 3, algorithm: 8},
+		"zone key":      {flags: 256, protocol: 3, algorithm: 8},
+		"secure entry":  {flags: 257, protocol: 3, algorithm: 8},
+		"invalid flags one": {
+			flags:         1,
+			protocol:      3,
+			algorithm:     8,
+			expectedError: "configuration argument flags for DNSKEY must be 0, 256, or 257, got 1",
+		},
+		"invalid flags 258": {
+			flags:         258,
+			protocol:      3,
+			algorithm:     8,
+			expectedError: "configuration argument flags for DNSKEY must be 0, 256, or 257, got 258",
+		},
+		"negative flags": {
+			flags:         -1,
+			protocol:      3,
+			algorithm:     8,
+			expectedError: "configuration argument flags for DNSKEY must be 0, 256, or 257, got -1",
+		},
+		"algorithm zero":              {flags: 256, protocol: 3, algorithm: 0},
+		"algorithm minimum positive":  {flags: 256, protocol: 3, algorithm: 1},
+		"algorithm assigned value 10": {flags: 256, protocol: 3, algorithm: 10},
+		"algorithm maximum":           {flags: 256, protocol: 3, algorithm: 255},
+		"negative algorithm": {
+			flags:         256,
+			protocol:      3,
+			algorithm:     -1,
+			expectedError: "configuration argument algorithm must be between 0 and 255 for DNSKEY, got -1",
+		},
+		"algorithm above maximum": {
+			flags:         256,
+			protocol:      3,
+			algorithm:     256,
+			expectedError: "configuration argument algorithm must be between 0 and 255 for DNSKEY, got 256",
+		},
+		"protocol zero":    {flags: 256, protocol: 0, algorithm: 8},
+		"protocol maximum": {flags: 256, protocol: 255, algorithm: 8},
+		"omitted protocol": {
+			flags:         256,
+			omitProtocol:  true,
+			algorithm:     8,
+			expectedError: "Configuration argument protocol must be set for DNSKEY",
+		},
+		"negative protocol": {
+			flags:         256,
+			protocol:      -1,
+			algorithm:     8,
+			expectedError: "configuration argument protocol must be between 0 and 255 for DNSKEY, got -1",
+		},
+		"protocol above maximum": {
+			flags:         256,
+			protocol:      256,
+			algorithm:     8,
+			expectedError: "configuration argument protocol must be between 0 and 255 for DNSKEY, got 256",
+		},
+	}
+
+	for name, testCase := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			client := edgegrid.NewTestClient()
+			variables := testconfig.Variables{"algorithm": testconfig.IntegerVariable(testCase.algorithm)}
+			if !testCase.omitFlags {
+				variables["flags"] = testconfig.IntegerVariable(testCase.flags)
+			}
+			if !testCase.omitProtocol {
+				variables["protocol"] = testconfig.IntegerVariable(testCase.protocol)
+			}
+
+			step := resource.TestStep{
+				Config:          testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/dnskey/validation.tf"),
+				ConfigVariables: variables,
+			}
+			if testCase.expectedError != "" {
+				step.ExpectError = regexp.MustCompile(strings.ReplaceAll(regexp.QuoteMeta(testCase.expectedError), " ", `\s+`))
+			} else {
+				zone := "exampleterraform.io"
+				target := []string{fmt.Sprintf("%d %d %d AQAB", testCase.flags, testCase.protocol, testCase.algorithm)}
+				request := dns.GetRecordRequest{Zone: zone, Name: zone, RecordType: RRTypeDnskey}
+				dnsClient := dns.Client(session.Must(session.New()))
+
+				client.DNS.On("GetRecord", testutils.MockContext, request).
+					Return(nil, &dns.Error{StatusCode: http.StatusNotFound}).Once()
+				client.DNS.On("CreateRecord", testutils.MockContext, dns.CreateRecordRequest{
+					Record: &dns.RecordBody{
+						Name:       zone,
+						RecordType: RRTypeDnskey,
+						TTL:        ptr.To(300),
+						Target:     target,
+					},
+					Zone:    zone,
+					RecLock: []bool{false},
+				}).Return(nil).Once()
+				client.DNS.On("GetRecord", testutils.MockContext, request).
+					Return(&dns.GetRecordResponse{Name: zone, RecordType: RRTypeDnskey, TTL: 300, Target: target}, nil).Times(2)
+				client.DNS.On("ParseRData", testutils.MockContext, RRTypeDnskey, target).
+					Return(dnsClient.ParseRData(context.Background(), RRTypeDnskey, target)).Times(2)
+				client.DNS.On("ProcessRdata", testutils.MockContext, target, RRTypeDnskey).
+					Return(dnsClient.ProcessRdata(context.Background(), target, RRTypeDnskey)).Times(2)
+				client.DNS.On("DeleteRecord", testutils.MockContext, dns.DeleteRecordRequest{
+					Zone: zone, Name: zone, RecordType: RRTypeDnskey, RecLock: []bool{false},
+				}).Return(nil).Once()
+
+				resourceName := "akamai_dns_record.dnskey_record"
+				step.Check = test.NewStateChecker(resourceName).
+					CheckEqual("flags", fmt.Sprint(testCase.flags)).
+					CheckEqual("protocol", fmt.Sprint(testCase.protocol)).
+					CheckEqual("algorithm", fmt.Sprint(testCase.algorithm)).
+					Build()
+			}
+
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: testutils.NewTestProtoV6SDKProviderFactory(client, newSubproviderWithConfig(testSubproviderConfig())),
+				Steps:                    []resource.TestStep{step},
+			})
+			client.DNS.AssertExpectations(t)
+		})
+	}
+}
+
+func TestDNSKEYProtocolValidation(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		recordType       string
+		protocol         cty.Value
+		expectedSeverity diag.Severity
+		expectedSummary  string
+		expectedDetail   string
+	}{
+		"DNSKEY protocol 3": {
+			recordType: RRTypeDnskey,
+			protocol:   cty.NumberIntVal(3),
+		},
+		"DNSKEY protocol other than 3": {
+			recordType:       RRTypeDnskey,
+			protocol:         cty.NumberIntVal(2),
+			expectedSeverity: diag.Warning,
+			expectedSummary:  "DNSKEY protocol should be 3",
+			expectedDetail:   "Configured DNSKEY protocol is 2; other values may be rejected by DNS servers.",
+		},
+		"DNSKEY protocol zero": {
+			recordType:       RRTypeDnskey,
+			protocol:         cty.NumberIntVal(0),
+			expectedSeverity: diag.Warning,
+			expectedSummary:  "DNSKEY protocol should be 3",
+			expectedDetail:   "Configured DNSKEY protocol is 0; other values may be rejected by DNS servers.",
+		},
+		"other record type": {
+			recordType: RRTypeA,
+			protocol:   cty.NumberIntVal(2),
+		},
+		"DNSKEY protocol omitted": {
+			recordType:       RRTypeDnskey,
+			protocol:         cty.NullVal(cty.Number),
+			expectedSeverity: diag.Error,
+			expectedSummary:  "DNSKEY protocol is required",
+			expectedDetail:   "Configuration argument protocol must be set for DNSKEY",
+		},
+		"DNSKEY protocol unknown": {
+			recordType: RRTypeDnskey,
+			protocol:   cty.UnknownVal(cty.Number),
+		},
+	}
+
+	validateConfig := resourceDNSv2Record(dnsRecordResourceConfig{}).ValidateRawResourceConfigFuncs[0]
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			req := schema.ValidateResourceConfigFuncRequest{
+				RawConfig: cty.ObjectVal(map[string]cty.Value{
+					"recordtype": cty.StringVal(test.recordType),
+					"protocol":   test.protocol,
+				}),
+			}
+			resp := &schema.ValidateResourceConfigFuncResponse{}
+			validateConfig(context.Background(), req, resp)
+
+			if test.expectedSummary == "" {
+				require.Empty(t, resp.Diagnostics)
+				return
+			}
+
+			require.Len(t, resp.Diagnostics, 1)
+			assert.Equal(t, test.expectedSeverity, resp.Diagnostics[0].Severity)
+			assert.Equal(t, test.expectedSummary, resp.Diagnostics[0].Summary)
+			assert.Equal(t, test.expectedDetail, resp.Diagnostics[0].Detail)
+			assert.Equal(t, cty.GetAttrPath("protocol"), resp.Diagnostics[0].AttributePath)
 		})
 	}
 }
