@@ -64,6 +64,7 @@ func resourceDNSv2Record(config dnsRecordResourceConfig) *schema.Resource {
 		Schema: getResourceDNSRecordSchema(),
 		ValidateRawResourceConfigFuncs: []schema.ValidateRawResourceConfigFunc{
 			validateDNSKEYProtocolRawConfig,
+			validateDSRecordRawConfig,
 		},
 	}
 }
@@ -101,6 +102,52 @@ func validateDNSKEYProtocolRawConfig(_ context.Context, req schema.ValidateResou
 		Detail:        fmt.Sprintf("Configured DNSKEY protocol is %s; other values may be rejected by DNS servers.", protocol.AsBigFloat().String()),
 		AttributePath: cty.GetAttrPath("protocol"),
 	})
+}
+
+func validateDSRecordRawConfig(_ context.Context, req schema.ValidateResourceConfigFuncRequest, resp *schema.ValidateResourceConfigFuncResponse) {
+	resp.Diagnostics = append(resp.Diagnostics, validateDSRecordNumericConfig(req.RawConfig)...)
+}
+
+func validateDSRecordNumericConfig(config cty.Value) diag.Diagnostics {
+	if config.IsNull() || !config.IsKnown() {
+		return nil
+	}
+	recordType := config.GetAttr("recordtype")
+	if recordType.IsNull() || !recordType.IsKnown() || recordType.AsString() != RRTypeDs {
+		return nil
+	}
+
+	var diags diag.Diagnostics
+	for _, field := range []struct {
+		name string
+		min  int64
+		max  int64
+	}{
+		{name: "keytag", min: 0, max: 65535},
+		{name: "algorithm", min: 0, max: 255},
+		{name: "digest_type", min: 0, max: 255},
+	} {
+		value := config.GetAttr(field.name)
+		if !value.IsKnown() {
+			continue
+		}
+		if value.IsNull() {
+			diags = append(diags, diag.Diagnostic{
+				Severity:      diag.Error,
+				Summary:       fmt.Sprintf("DS %s is required", field.name),
+				Detail:        fmt.Sprintf("configuration argument %s must be set for DS", field.name),
+				AttributePath: cty.GetAttrPath(field.name),
+			})
+		} else if value.LessThan(cty.NumberIntVal(field.min)).True() || value.GreaterThan(cty.NumberIntVal(field.max)).True() {
+			diags = append(diags, diag.Diagnostic{
+				Severity:      diag.Error,
+				Summary:       fmt.Sprintf("Invalid DS %s", field.name),
+				Detail:        fmt.Sprintf("configuration argument %s must be between %d and %d for DS, got %s", field.name, field.min, field.max, value.AsBigFloat().String()),
+				AttributePath: cty.GetAttrPath(field.name),
+			})
+		}
+	}
+	return diags
 }
 
 func getResourceDNSRecordSchema() map[string]*schema.Schema {
@@ -191,8 +238,10 @@ func getResourceDNSRecordSchema() map[string]*schema.Schema {
 			Optional: true,
 		},
 		"digest": {
-			Type:     schema.TypeString,
-			Optional: true,
+			Type:                  schema.TypeString,
+			Optional:              true,
+			DiffSuppressFunc:      dnsRecordDigestSuppress,
+			DiffSuppressOnRefresh: true,
 		},
 		"hardware": {
 			Type:             schema.TypeString,
@@ -418,6 +467,10 @@ var certTypes = map[string]int{
 	"IACPKIX": 8,
 	"URI":     253,
 	"OID":     254,
+}
+
+func dnsRecordDigestSuppress(_, oldDigest, newDigest string, _ *schema.ResourceData) bool {
+	return strings.EqualFold(oldDigest, newDigest)
 }
 
 // Suppress check for fields that have dot suffix in tfstate
@@ -2538,33 +2591,12 @@ func checkDnskeyRecord(d *schema.ResourceData) error {
 }
 
 func checkDsRecord(d *schema.ResourceData) error {
-	digestType, err := tf.GetIntValue("digest_type", d)
-	if err != nil && !errors.Is(err, tf.ErrNotFound) {
-		return err
-	}
-	keytag, err := tf.GetIntValue("keytag", d)
-	if err != nil && !errors.Is(err, tf.ErrNotFound) {
-		return err
-	}
-	algorithm, err := tf.GetIntValue("algorithm", d)
-	if err != nil && !errors.Is(err, tf.ErrNotFound) {
-		return err
+	if diags := validateDSRecordNumericConfig(d.GetRawConfig()); diags.HasError() {
+		return errors.New(diags[0].Detail)
 	}
 	digest, err := tf.GetStringValue("digest", d)
 	if err != nil && !errors.Is(err, tf.ErrNotFound) {
 		return err
-	}
-
-	if digestType == 0 {
-		return fmt.Errorf("configuration argument digest_type must be set for DS")
-	}
-
-	if keytag == 0 {
-		return fmt.Errorf("configuration argument keytag must be set for DS")
-	}
-
-	if algorithm == 0 {
-		return fmt.Errorf("configuration argument algorithm must be set for DS")
 	}
 
 	if digest == "" {

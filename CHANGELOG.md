@@ -150,6 +150,31 @@
 
 
 
+* DNS
+  * Added plan-level validation for `DS` records in the `akamai_dns_record` resource: `keytag` must be between `0` and `65535`, and `algorithm` and `digest_type` must be between `0` and `255`. Explicit zero values are now accepted.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -173,6 +198,22 @@
 
 
 #### BUG FIXES:
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+* DNS
+  * Fixed an unexpected diff in the `akamai_dns_record` resource caused by invalid handling of DS digest field.
 
 
 
