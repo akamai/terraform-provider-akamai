@@ -3,6 +3,7 @@ package eaa
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -160,6 +161,9 @@ func (r *applicationResource) Schema(_ context.Context, _ resource.SchemaRequest
 	resp.Schema = applicationSchema()
 }
 
+// noUppercase matches a value without uppercase letters.
+var noUppercase = regexp.MustCompile(`^[^A-Z]*$`)
+
 // enableMFAInherit is the enable_mfa value that applies the MFA setting of the parent (the default).
 const enableMFAInherit = "inherit"
 
@@ -221,11 +225,15 @@ func applicationSchema() schema.Schema {
 				},
 			},
 			"host": schema.StringAttribute{
-				Description: "The external host name of the application. Changing it, or `domain`, on a deployed application " +
+				Description: "The external host name of the application, in lower case. Changing it, or `domain`, on a deployed application " +
 					"revokes the application from deployment before the update and deploys it again after it.",
-				Optional:      true,
-				Computed:      true,
-				Validators:    []validator.String{stringvalidator.LengthAtLeast(1)},
+				Optional: true,
+				Computed: true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+					// The API stores the host in lower case, so an uppercase letter would never be read back.
+					stringvalidator.RegexMatches(noUppercase, "must be lower case"),
+				},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"bookmark_url": schema.StringAttribute{

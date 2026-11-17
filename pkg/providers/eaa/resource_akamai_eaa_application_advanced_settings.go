@@ -54,6 +54,9 @@ var unorderedJSONListAdvancedSettings = map[string]bool{
 // cookieDomainKey is the advanced setting that holds a single domain or a JSON list of domains.
 const cookieDomainKey = "cookie_domain"
 
+// sessionStickyKey is the advanced setting whose "false" the backend stores as null.
+const sessionStickyKey = "session_sticky"
+
 // advancedSettingsKeys describes the JSON keys of eaa.AdvancedSettings.
 type advancedSettingsKeys struct {
 	// known holds every wire key.
@@ -151,7 +154,8 @@ func jsonListEqualUnordered(a, b string) bool {
 }
 
 // advancedSettingEqual reports whether two values of the same advanced setting mean the same thing: JSON-valued keys
-// compare as parsed JSON (in any list order for unordered keys such as custom_headers), cookie_domain as a list of domains, numeric keys as integers and the rest as strings.
+// compare as parsed JSON (in any list order for unordered keys such as custom_headers), cookie_domain as a list of domains,
+// session_sticky "" as "false", numeric keys as integers and the rest as strings.
 func advancedSettingEqual(key, a, b string) bool {
 	if a == b {
 		return true
@@ -164,6 +168,9 @@ func advancedSettingEqual(key, a, b string) bool {
 		return jsonEqual(a, b)
 	case wire == cookieDomainKey:
 		return slices.Equal(cookieDomainList(a), cookieDomainList(b))
+	case wire == sessionStickyKey:
+		// The API is inconsistent: it accepts "false" but returns it as null (""), so both mean off.
+		return (a == "" || a == "false") && (b == "" || b == "false")
 	case advancedSettingsKeySet().numeric[wire]:
 		na, errA := strconv.ParseInt(strings.TrimSpace(a), 10, 64)
 		nb, errB := strconv.ParseInt(strings.TrimSpace(b), 10, 64)

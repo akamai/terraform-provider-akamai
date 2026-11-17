@@ -65,6 +65,10 @@ func TestAdvancedSettingEqual(t *testing.T) {
 		"numeric differs":                  {"x_wapp_pool_size", "20", "21", false},
 		"numeric non-number":               {"x_wapp_pool_size", "abc", "20", false},
 		"string key with leading zero":     {"cors_max_age", "020", "20", false},
+		"session sticky false equals null": {"session_sticky", "false", "", true},
+		"session sticky null equals false": {"session_sticky", "", "false", true},
+		"session sticky true differs":      {"session_sticky", "true", "", false},
+		"session sticky true vs false":     {"session_sticky", "true", "false", false},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

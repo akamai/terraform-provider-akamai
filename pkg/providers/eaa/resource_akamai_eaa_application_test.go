@@ -465,7 +465,9 @@ func TestResourceApplication(t *testing.T) {
 				before := mockAppMinimal()
 				body := mockAppUpdateBody(before)
 				body.WSFED = true
-				body.WSFEDSettings = []eaa.WSFEDConfig{{}}
+				// A new application has no WS-Federation settings, so the PUT sends the backend defaults: the backend
+				// rejects an empty resp_bind.
+				body.WSFEDSettings = []eaa.WSFEDConfig{mockWSFedDefaults()}
 				after := mockAppMinimal()
 				after.WSFED = true
 				// create
@@ -486,13 +488,39 @@ func TestResourceApplication(t *testing.T) {
 				},
 			},
 		},
+		"create - SAML selected through app_auth without saml_settings sends the backend defaults": {
+			init: func(m *eaa.Mock) {
+				before := mockAppMinimal()
+				body := mockAppUpdateBody(before)
+				body.SAML = true
+				// A new application has no SAML settings; the backend rejects an empty req_bind.
+				body.SAMLSettings = []eaa.SAMLConfig{mockSAMLDefaults()}
+				after := mockAppMinimal()
+				after.SAML = true
+				// create
+				mockAppCreateSteps(m, testContractID, mockAppCreateRequest(), before, body)
+				// read: create's final read and the refresh after apply
+				mockAppRead(m, testContractID, appReadMocks{app: after}, 2)
+				// delete
+				mockAppDelete(m, testContractID)
+			},
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResourceApplication/create_saml_app_auth.tf"),
+					Check: test.NewStateChecker("akamai_eaa_application.test").
+						CheckEqual("saml", "true").
+						CheckEqual("advanced_settings.app_auth", "SAML2.0").
+						Build(),
+				},
+			},
+		},
 		"create - WS-Federation settings with an uploaded signing certificate": {
 			init: func(m *eaa.Mock) {
 				before := mockAppMinimal()
 				settings := eaa.WSFEDConfig{
 					SP:      eaa.WSFEDSPConfig{EntityID: "https://wsfed.example.com", RespBind: "post", TokenLife: 7200, EncrAlgo: "aes256-cbc"},
 					IDP:     eaa.WSFEDIDPConfig{SignAlgo: "SHA256", SignCert: "CERT", SignKey: "KEY", SelfSigned: false},
-					Subject: eaa.WSFEDSubjectConfig{},
+					Subject: eaa.WSFEDSubjectConfig{Fmt: "email", Src: "user.email"}, // the default subject of a new application
 					Attrmap: []eaa.WSFEDAttrMapping{},
 				}
 				body := mockAppUpdateBody(before)
@@ -807,8 +835,12 @@ func TestResourceApplication(t *testing.T) {
 				before := mockAppMinimal()
 				adminsRule := eaa.ACLSetting{Operator: "==", Type: "group", Value: "admins"}
 				samlSettings := eaa.SAMLConfig{
-					SP:      eaa.SPConfig{EntityID: "https://sp.example.com", ACSURL: "https://sp.example.com/acs", ReqBind: "post", EncrAlgo: "aes256-cbc"},
-					IDP:     eaa.IDPConfig{SignAlgo: "SHA256", SelfSigned: true},
+					// A new application has no SAML settings, so the backend defaults fill what HCL doesn't model.
+					SP: eaa.SPConfig{
+						EntityID: "https://sp.example.com", ACSURL: "https://sp.example.com/acs", ReqBind: "post", EncrAlgo: "aes256-cbc",
+						SLOReqVerify: true, SLOBind: "post",
+					},
+					IDP:     eaa.IDPConfig{SignAlgo: "SHA256", SelfSigned: true, RespBind: "post"},
 					Subject: eaa.SubjectConfig{Fmt: "email", Src: "user.email"},
 					Attrmap: []eaa.AttrMapping{{Name: "email", Src: "user.email"}},
 				}
@@ -1352,6 +1384,24 @@ func TestResourceApplication(t *testing.T) {
 				},
 			},
 		},
+		"create - session_sticky false read back as null has no diff": {
+			init: func(m *eaa.Mock) {
+				body := mockAppUpdateBody(mockAppMinimal())
+				body.AdvancedSettings.SessionSticky = "false"
+				// create
+				mockAppCreateSteps(m, testContractID, mockAppCreateRequest(), mockAppMinimal(), body)
+				// read: the backend stores "false" as null, so session_sticky is read back as "".
+				mockAppRead(m, testContractID, appReadMocks{app: mockAppMinimal()}, 2)
+				// delete
+				mockAppDelete(m, testContractID)
+			},
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResourceApplication/create_session_sticky_false.tf"),
+					Check:  test.NewStateChecker("akamai_eaa_application.test").CheckEqual("advanced_settings.session_sticky", "false").Build(),
+				},
+			},
+		},
 		"update - cookie_domain [] clears all domains": {
 			init: func(m *eaa.Mock) {
 				withCookie := mockAppMinimal()
@@ -1866,7 +1916,9 @@ func TestResourceApplication(t *testing.T) {
 				// identity provider assigned at that moment, so the PUT is sent again after each assignment.
 				wsfedSettings := func(entityID, signCert string) []eaa.WSFEDConfig {
 					return []eaa.WSFEDConfig{{
+						SP:      eaa.WSFEDSPConfig{RespBind: "post", TokenLife: 3600, EncrAlgo: "aes256-cbc"},
 						IDP:     eaa.WSFEDIDPConfig{EntityID: entityID, SignAlgo: "SHA256", SignCert: signCert, SelfSigned: true},
+						Subject: eaa.WSFEDSubjectConfig{Fmt: "email", Src: "user.email"},
 						Attrmap: []eaa.WSFEDAttrMapping{},
 					}}
 				}
@@ -1937,7 +1989,9 @@ func TestResourceApplication(t *testing.T) {
 			init: func(m *eaa.Mock) {
 				wsfedSettings := func(entityID, signCert string) []eaa.WSFEDConfig {
 					return []eaa.WSFEDConfig{{
+						SP:      eaa.WSFEDSPConfig{RespBind: "post", TokenLife: 3600, EncrAlgo: "aes256-cbc"},
 						IDP:     eaa.WSFEDIDPConfig{EntityID: entityID, SignAlgo: "SHA256", SignCert: signCert, SelfSigned: true},
+						Subject: eaa.WSFEDSubjectConfig{Fmt: "email", Src: "user.email"},
 						Attrmap: []eaa.WSFEDAttrMapping{},
 					}}
 				}
@@ -1992,7 +2046,9 @@ func TestResourceApplication(t *testing.T) {
 			init: func(m *eaa.Mock) {
 				wsfedSettings := func(entityID, signCert string) []eaa.WSFEDConfig {
 					return []eaa.WSFEDConfig{{
+						SP:      eaa.WSFEDSPConfig{RespBind: "post", TokenLife: 3600, EncrAlgo: "aes256-cbc"},
 						IDP:     eaa.WSFEDIDPConfig{EntityID: entityID, SignAlgo: "SHA256", SignCert: signCert, SelfSigned: true},
+						Subject: eaa.WSFEDSubjectConfig{Fmt: "email", Src: "user.email"},
 						Attrmap: []eaa.WSFEDAttrMapping{},
 					}}
 				}
@@ -2475,6 +2531,11 @@ func TestResourceApplication(t *testing.T) {
 					// The API replaces the dots of a host on the Akamai domain with dashes.
 					Config:      testutils.LoadFixtureString(t, "testdata/TestResourceApplication/invalid_wapp_host.tf"),
 					ExpectError: appErrorRegexp("Invalid Host", `set host to "app-example-com", or set domain to custom`),
+				},
+				{
+					// The API stores the host in lower case, so an uppercase letter would never be read back.
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResourceApplication/invalid_host_uppercase.tf"),
+					ExpectError: appErrorRegexp("Invalid Attribute Value Match", "must be lower case"),
 				},
 				{
 					// Nested settings strings are read back the same way.

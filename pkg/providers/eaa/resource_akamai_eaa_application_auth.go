@@ -375,11 +375,33 @@ func applyAuthSettings(ctx context.Context, body *eaa.UpdateApplicationBody, pla
 	return diags
 }
 
+// defaultSAMLConfig returns the SAML settings the PUT starts from when the application has none, as on a new
+// application: the backend rejects the empty bindings of a zero-value configuration.
+func defaultSAMLConfig() eaa.SAMLConfig {
+	return eaa.SAMLConfig{
+		SP:      eaa.SPConfig{ReqBind: "redirect", EncrAlgo: "aes256-cbc", SLOReqVerify: true, SLOBind: "post"},
+		IDP:     eaa.IDPConfig{SelfSigned: true, SignAlgo: "SHA256", RespBind: "post"},
+		Subject: eaa.SubjectConfig{Fmt: "email", Src: "user.email"},
+		Attrmap: []eaa.AttrMapping{},
+	}
+}
+
+// defaultWSFedConfig returns the WS-Federation settings the PUT starts from when the application has none, like
+// defaultSAMLConfig.
+func defaultWSFedConfig() eaa.WSFEDConfig {
+	return eaa.WSFEDConfig{
+		SP:      eaa.WSFEDSPConfig{RespBind: "post", TokenLife: 3600, EncrAlgo: "aes256-cbc"},
+		IDP:     eaa.WSFEDIDPConfig{SignAlgo: "SHA256", SelfSigned: true},
+		Subject: eaa.WSFEDSubjectConfig{Fmt: "email", Src: "user.email"},
+		Attrmap: []eaa.WSFEDAttrMapping{},
+	}
+}
+
 // samlSettingsBody returns the SAML settings the PUT sends: the current settings with the configured values
 // applied, so settings HCL doesn't model keep their values. Server-generated values are sent only when they're known,
 // the signing certificate and key only for a certificate that isn't self-signed, and token_life never.
 func samlSettingsBody(ctx context.Context, block types.List, current []eaa.SAMLConfig) ([]eaa.SAMLConfig, diag.Diagnostics) {
-	var cfg eaa.SAMLConfig
+	cfg := defaultSAMLConfig()
 	if len(current) > 0 {
 		cfg = current[0]
 	}
@@ -439,7 +461,7 @@ func samlSettingsBody(ctx context.Context, block types.List, current []eaa.SAMLC
 // wsfedSettingsBody returns the WS-Federation settings the PUT sends, like samlSettingsBody. self_signed is
 // always sent: the backend fails without it.
 func wsfedSettingsBody(ctx context.Context, block types.List, current []eaa.WSFEDConfig) ([]eaa.WSFEDConfig, diag.Diagnostics) {
-	var cfg eaa.WSFEDConfig
+	cfg := defaultWSFedConfig()
 	if len(current) > 0 {
 		cfg = current[0]
 	}

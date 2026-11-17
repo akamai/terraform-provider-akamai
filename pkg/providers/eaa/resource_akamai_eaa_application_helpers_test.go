@@ -483,3 +483,25 @@ func mockAppDeleteAccessRule(m *eaa.Mock, contractID, serviceUUID, ruleUUID stri
 func mockAppAccessService(status string) eaa.AppService {
 	return eaa.AppService{Name: "Access Control", ServiceType: eaa.ServiceTypeAccessCtrlInt, Status: status, UUIDURL: "service-uuid-1"}
 }
+
+// mockSAMLDefaults is the SAML configuration the PUT starts from when the application has none: the backend
+// defaults, as terraform-eaa sent them.
+func mockSAMLDefaults() eaa.SAMLConfig {
+	return eaa.SAMLConfig{
+		SP:      eaa.SPConfig{ReqBind: "redirect", EncrAlgo: "aes256-cbc", SLOReqVerify: true, SLOBind: "post"},
+		IDP:     eaa.IDPConfig{SelfSigned: true, SignAlgo: "SHA256", RespBind: "post"},
+		Subject: eaa.SubjectConfig{Fmt: "email", Src: "user.email"},
+		Attrmap: []eaa.AttrMapping{},
+	}
+}
+
+// mockWSFedDefaults is the WS-Federation configuration the PUT starts from when the application has none, like
+// mockSAMLDefaults.
+func mockWSFedDefaults() eaa.WSFEDConfig {
+	return eaa.WSFEDConfig{
+		SP:      eaa.WSFEDSPConfig{RespBind: "post", TokenLife: 3600, EncrAlgo: "aes256-cbc"},
+		IDP:     eaa.WSFEDIDPConfig{SignAlgo: "SHA256", SelfSigned: true},
+		Subject: eaa.WSFEDSubjectConfig{Fmt: "email", Src: "user.email"},
+		Attrmap: []eaa.WSFEDAttrMapping{},
+	}
+}
