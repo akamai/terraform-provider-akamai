@@ -253,7 +253,8 @@
 
 
 
-
+* DNS
+  * Fixed silent data corruption in the `akamai_dns_record` resource for `HINFO` (`hardware`, `software`) and `RP` (`mailbox`, `txt`) records when a field value contained whitespace. For `HINFO`, such values are now quoted, and for `RP`, whitespace is escaped with a backslash, when sent to the API.
 
 
 

@@ -246,12 +246,12 @@ func getResourceDNSRecordSchema() map[string]*schema.Schema {
 		"hardware": {
 			Type:             schema.TypeString,
 			Optional:         true,
-			DiffSuppressFunc: dnsRecordFieldTrimQuoteSuppress,
+			DiffSuppressFunc: dnsRecordFieldQuotedValueSuppress,
 		},
 		"software": {
 			Type:             schema.TypeString,
 			Optional:         true,
-			DiffSuppressFunc: dnsRecordFieldTrimQuoteSuppress,
+			DiffSuppressFunc: dnsRecordFieldQuotedValueSuppress,
 		},
 		"priority": {
 			Type:     schema.TypeInt,
@@ -303,12 +303,12 @@ func getResourceDNSRecordSchema() map[string]*schema.Schema {
 		"mailbox": {
 			Type:             schema.TypeString,
 			Optional:         true,
-			DiffSuppressFunc: dnsRecordFieldDotSuffixSuppress,
+			DiffSuppressFunc: dnsRecordFieldEscapedDotSuffixSuppress,
 		},
 		"txt": {
 			Type:             schema.TypeString,
 			Optional:         true,
-			DiffSuppressFunc: dnsRecordFieldDotSuffixSuppress,
+			DiffSuppressFunc: dnsRecordFieldEscapedDotSuffixSuppress,
 		},
 		"type_covered": {
 			Type:     schema.TypeString,
@@ -485,6 +485,90 @@ func dnsRecordFieldTrimQuoteSuppress(_, o, n string, _ *schema.ResourceData) boo
 	oldValStr := strings.Trim(o, "\\\"")
 	newValStr := strings.Trim(n, "\"")
 	return oldValStr == newValStr
+}
+
+// Suppress check for fields that may have a dot suffix and whitespace escaped in tfstate.
+func dnsRecordFieldEscapedDotSuffixSuppress(_, o, n string, _ *schema.ResourceData) bool {
+	normalize := func(s string) string {
+		s = strings.ReplaceAll(s, `\032`, " ")
+		s = strings.ReplaceAll(s, `\ `, " ")
+		return strings.TrimRight(s, ".")
+	}
+	return normalize(o) == normalize(n)
+}
+
+// Suppress check for HINFO fields. The API returns values quoted and with inner quotes and backslashes escaped.
+// Besides the plain quote trimming, values are compared after removing the outer quotes and unescaping.
+func dnsRecordFieldQuotedValueSuppress(k, o, n string, d *schema.ResourceData) bool {
+	if dnsRecordFieldTrimQuoteSuppress(k, o, n, d) {
+		return true
+	}
+	return unquoteValue(o) == unquoteValue(n)
+}
+
+// isQuoted checks whether a value is a double-quoted token and has no unescaped quote in between.
+func isQuoted(s string) bool {
+	if len(s) < 2 || !strings.HasPrefix(s, `"`) || !strings.HasSuffix(s, `"`) {
+		return false
+	}
+	escaped := false
+	for i := 1; i < len(s)-1; i++ {
+		switch {
+		case escaped:
+			escaped = false
+		case s[i] == '\\':
+			escaped = true
+		case s[i] == '"':
+			return false
+		}
+	}
+	return !escaped
+}
+
+// unquoteValue removes the outer double quotes of a quoted value and unescapes \" and \\ inside of it.
+func unquoteValue(v string) string {
+	if !isQuoted(v) {
+		return v
+	}
+	inner := v[1 : len(v)-1]
+	var b strings.Builder
+	for i := 0; i < len(inner); i++ {
+		if inner[i] == '\\' && i+1 < len(inner) && (inner[i+1] == '"' || inner[i+1] == '\\') {
+			i++
+		}
+		b.WriteByte(inner[i])
+	}
+	return b.String()
+}
+
+// quoteIfHasWhitespace wraps a value in double quotes when it contains whitespace and is not already quoted.
+func quoteIfHasWhitespace(v string) string {
+	if !strings.ContainsAny(v, " \t") || isQuoted(v) {
+		return v
+	}
+
+	v = strings.ReplaceAll(v, `\`, `\\`)
+	v = strings.ReplaceAll(v, `"`, `\"`)
+
+	return `"` + v + `"`
+}
+
+// escapeSpaces escapes every space in a value with a backslash, leaving already escaped spaces untouched.
+func escapeSpaces(v string) string {
+	var b strings.Builder
+	escaped := false
+	for _, r := range v {
+		switch {
+		case escaped:
+			escaped = false
+		case r == '\\':
+			escaped = true
+		case r == ' ':
+			b.WriteRune('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // Suppress check for type_value. Mnemonic config comes back as numeric
@@ -1786,6 +1870,10 @@ func newRecordCreate(ctx context.Context, client dns.DNS, d *schema.ResourceData
 			software = `"` + software + `"`
 		}
 
+		// Fields containing whitespace have to be quoted, otherwise the API treats them as separate fields.
+		hardware = quoteIfHasWhitespace(hardware)
+		software = quoteIfHasWhitespace(software)
+
 		records := []string{hardware + " " + software}
 		recordCreate = dns.RecordBody{Name: host, RecordType: recordType, TTL: &ttl, Target: records}
 
@@ -2090,7 +2178,8 @@ func newRecordCreate(ctx context.Context, client dns.DNS, d *schema.ResourceData
 		if !strings.HasSuffix(txt, ".") {
 			txt += "."
 		}
-		records := []string{mailbox + " " + txt}
+		// Whitespace has to be escaped with a backslash; the API rejects quoted values for RP.
+		records := []string{escapeSpaces(mailbox) + " " + escapeSpaces(txt)}
 		recordCreate = dns.RecordBody{Name: host, RecordType: recordType, TTL: &ttl, Target: records}
 
 	case RRTypeRrsig:

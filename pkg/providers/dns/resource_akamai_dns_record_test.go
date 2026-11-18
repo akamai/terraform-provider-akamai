@@ -3135,6 +3135,157 @@ func TestTargetDiffSuppress(t *testing.T) {
 	})
 }
 
+func TestBindRecordHinfoAndRpWhitespace(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		recordType string
+		fields     map[string]any
+		expected   string
+	}{
+		"HINFO without whitespace is unchanged": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": "intel", "software": "LINUX"},
+			expected:   "intel LINUX",
+		},
+		"HINFO with whitespace is quoted": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": "intel 386", "software": "LINUX"},
+			expected:   `"intel 386" LINUX`,
+		},
+		"HINFO with whitespace in both fields is quoted": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": "intel 386", "software": "LINUX 5.4"},
+			expected:   `"intel 386" "LINUX 5.4"`,
+		},
+		"HINFO already quoted is unchanged": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": `"intel 386"`, "software": `"LINUX"`},
+			expected:   `"intel 386" "LINUX"`,
+		},
+		"HINFO with legacy escaped quotes is still handled": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": `\"intel\"`, "software": `\"LINUX\"`},
+			expected:   `"intel" "LINUX"`,
+		},
+		"HINFO with inner quotes is quoted and escaped": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": "intel", "software": `Debian "Bookworm" 12`},
+			expected:   `intel "Debian \"Bookworm\" 12"`,
+		},
+		"HINFO with trailing inner quote is quoted and escaped": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": "intel", "software": `Debian "Bookworm"`},
+			expected:   `intel "Debian \"Bookworm\""`,
+		},
+		"HINFO with backslash and whitespace has the backslash escaped": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": `a\b c`, "software": "LINUX"},
+			expected:   `"a\\b c" LINUX`,
+		},
+		"HINFO already quoted with escaped inner quotes is unchanged": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": "intel", "software": `"Debian \"Bookworm\" 12"`},
+			expected:   `intel "Debian \"Bookworm\" 12"`,
+		},
+		"HINFO with several quoted tokens is treated as a single value": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": "intel", "software": `"a" "b"`},
+			expected:   `intel "\"a\" \"b\""`,
+		},
+		"RP without whitespace gets dot suffix": {
+			recordType: RRTypeRp,
+			fields:     map[string]any{"mailbox": "host.example.com", "txt": "text.example.com"},
+			expected:   "host.example.com. text.example.com.",
+		},
+		"RP with whitespace is escaped": {
+			recordType: RRTypeRp,
+			fields:     map[string]any{"mailbox": "host master.example.com", "txt": "text.example.com"},
+			expected:   `host\ master.example.com. text.example.com.`,
+		},
+		"RP with whitespace in both fields is escaped": {
+			recordType: RRTypeRp,
+			fields:     map[string]any{"mailbox": "host master.example.com", "txt": "text 1.example.com"},
+			expected:   `host\ master.example.com. text\ 1.example.com.`,
+		},
+		"RP already escaped is not escaped twice": {
+			recordType: RRTypeRp,
+			fields:     map[string]any{"mailbox": `host\ master.example.com.`, "txt": "text.example.com."},
+			expected:   `host\ master.example.com. text.example.com.`,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			raw := map[string]any{
+				"zone":       "example.com",
+				"name":       "rec.example.com",
+				"recordtype": tc.recordType,
+				"ttl":        300,
+			}
+			for k, v := range tc.fields {
+				raw[k] = v
+			}
+			d := schema.TestResourceDataRaw(t, getResourceDNSRecordSchema(), raw)
+
+			body, err := bindRecord(context.Background(), nil, d, akalog.NOPLogger())
+			require.NoError(t, err)
+			assert.Equal(t, []string{tc.expected}, body.Target)
+		})
+	}
+}
+
+func TestDNSRecordFieldQuotedValueSuppress(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		old, new string
+		expected bool
+	}{
+		"same value":                        {"intel", "intel", true},
+		"API adds quotes to a single word":  {`"intel"`, "intel", true},
+		"quoted value with whitespace":      {`"intel 386"`, "intel 386", true},
+		"inner quotes":                      {`"Debian \"Bookworm\" 12"`, `Debian "Bookworm" 12`, true},
+		"trailing inner quote":              {`"Debian \"Bookworm\""`, `Debian "Bookworm"`, true},
+		"inner backslash":                   {`"a\\b c"`, `a\b c`, true},
+		"several quoted tokens":             {`"\"a\" \"b\""`, `"a" "b"`, true},
+		"different value with inner quotes": {`"Debian \"Bookworm\" 12"`, `Debian "Trixie" 13`, false},
+		"missing inner quotes in config":    {`"Debian \"Bookworm\" 12"`, "Debian Bookworm 12", false},
+		"different plain values":            {`"intel"`, "amd", false},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.expected, dnsRecordFieldQuotedValueSuppress("", tc.old, tc.new, nil))
+		})
+	}
+}
+
+func TestDNSRecordFieldEscapedDotSuffixSuppress(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		old, new string
+		expected bool
+	}{
+		"same value":                         {"host.example.com", "host.example.com", true},
+		"dot suffix difference":              {"host.example.com.", "host.example.com", true},
+		"API decimal escape vs plain space":  {`host\032master.example.com.`, "host master.example.com", true},
+		"backslash escaped vs plain space":   {`host\ master.example.com.`, "host master.example.com", true},
+		"decimal escape vs backslash escape": {`host\032master.example.com.`, `host\ master.example.com`, true},
+		"different values":                   {`host\032master.example.com.`, "host other.example.com", false},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.expected, dnsRecordFieldEscapedDotSuffixSuppress("", tc.old, tc.new, nil))
+		})
+	}
+}
+
 func TestDiffQuotedDNSRecordTXT(t *testing.T) {
 	t.Parallel()
 	logger := akalog.NOPLogger()
