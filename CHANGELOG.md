@@ -233,6 +233,10 @@
 
 #### BUG FIXES:
 
+* Client Lists
+  * Fixed persistent diffs and unnecessary version changes in `akamai_clientlist_list` when equivalent `items.expiration_date` timestamps used different formats, such as `Z` and `+00:00`.
+  * Fixed a `Provider produced inconsistent final plan` error in `akamai_clientlist_activation` when `comments`, `notification_recipients`, or `siebel_ticket_id` changed and `version` was unknown during planning, but resolved to its existing value during apply ([I#799](https://github.com/akamai/terraform-provider-akamai/issues/799)).
+  * Added a plan-time validation for `akamai_clientlist_list.items.expiration_date`. Non-empty values must be ISO 8601 timestamps with seconds, a time zone, and at most millisecond precision.
 
 
 
