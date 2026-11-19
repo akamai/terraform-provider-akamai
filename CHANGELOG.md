@@ -284,6 +284,8 @@
 
 
 
+* EdgeWorkers
+  * Fixed activation and deactivation polling in the `akamai_edgeworkers_activation` resource to continue waiting for `COMPLETE` when the API returned `DEPLOYED`, instead of reporting an activation or deactivation failure ([I#804](https://github.com/akamai/terraform-provider-akamai/issues/804)).
 
 
 

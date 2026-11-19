@@ -115,6 +115,7 @@ const (
 	stagingNetwork             = "STAGING"
 	productionNetwork          = "PRODUCTION"
 	activationStatusComplete   = "COMPLETE"
+	activationStatusDeployed   = "DEPLOYED"
 	activationStatusPresubmit  = "PRESUBMIT"
 	activationStatusPending    = "PENDING"
 	activationStatusInProgress = "IN_PROGRESS"
@@ -673,7 +674,10 @@ func suppressNoteFieldForEdgeWorkersActivation(_, oldValue, newValue string, d *
 }
 
 func statusOngoing(status string) bool {
-	return status == activationStatusInProgress || status == activationStatusPending || status == activationStatusPresubmit
+	return status == activationStatusInProgress ||
+		status == activationStatusPending ||
+		status == activationStatusPresubmit ||
+		status == activationStatusDeployed
 }
 
 func statusOngoingOrReady(status string) bool {
