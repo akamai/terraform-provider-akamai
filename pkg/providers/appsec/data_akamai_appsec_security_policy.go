@@ -61,7 +61,7 @@ func dataSourceSecurityPolicyRead(ctx context.Context, d *schema.ResourceData, m
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}

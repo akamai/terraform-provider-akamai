@@ -66,7 +66,7 @@ func resourceContentProtectionJavaScriptInjectionRuleCreate(ctx context.Context,
 		return diag.FromErr(err)
 	}
 
-	version, err := getModifiableConfigVersion(ctx, configID, "ContentProtectionJavaScriptInjectionRule", meta.Client().GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, "ContentProtectionJavaScriptInjectionRule", meta.Client().GetAPPSEC(), meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -118,7 +118,7 @@ func ContentProtectionJavaScriptInjectionRuleRead(ctx context.Context, d *schema
 		return diag.FromErr(err)
 	}
 
-	version, err := getLatestConfigVersion(ctx, configID, meta.Client().GetAPPSEC())
+	version, err := getLatestConfigVersion(ctx, configID, meta.Client().GetAPPSEC(), meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -191,7 +191,7 @@ func resourceContentProtectionJavaScriptInjectionRuleUpdate(ctx context.Context,
 		return diag.FromErr(err)
 	}
 
-	version, err := getModifiableConfigVersion(ctx, configID, "ContentProtectionJavaScriptInjectionRule", meta.Client().GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, "ContentProtectionJavaScriptInjectionRule", meta.Client().GetAPPSEC(), meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -236,7 +236,7 @@ func resourceContentProtectionJavaScriptInjectionRuleDelete(ctx context.Context,
 		return diag.FromErr(err)
 	}
 
-	version, err := getModifiableConfigVersion(ctx, configID, "ContentProtectionJavaScriptInjectionRule", meta.Client().GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, "ContentProtectionJavaScriptInjectionRule", meta.Client().GetAPPSEC(), meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}

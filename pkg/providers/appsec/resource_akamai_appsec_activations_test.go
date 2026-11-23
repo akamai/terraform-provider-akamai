@@ -2846,14 +2846,14 @@ func newActivationTestResourceData(t *testing.T, configID, version int64, networ
 }
 
 func TestPerformActivationInvalidatesCache(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(43253)
 	version := int64(7)
 
 	staleConfig := &appsec.GetConfigurationResponse{ID: configID, LatestVersion: 5}
-	err := cache.Set(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), staleConfig)
+	err := testCache.Set(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), staleConfig)
 	require.NoError(t, err)
 
 	client := edgegrid.NewTestClient()
@@ -2876,27 +2876,28 @@ func TestPerformActivationInvalidatesCache(t *testing.T) {
 		NotificationEmails: []string{"test@example.com"},
 		ResourceData:       newActivationTestResourceData(t, configID, version, "STAGING", "test note", []string{"test@example.com"}),
 		Logger:             akalog.NOPLogger(),
+		Cache:              testCache,
 	}
 
 	diags := performActivation(context.Background(), client.APPSEC, params, defaultActivationResourceConfig())
 	require.False(t, diags.HasError(), "performActivation should succeed: %v", diags)
 
 	out := &appsec.GetConfigurationResponse{}
-	err = cache.Get(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), out)
+	err = testCache.Get(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), out)
 	assert.ErrorIs(t, err, cache.ErrEntryNotFound, "cache should be invalidated after activation")
 
 	client.APPSEC.AssertExpectations(t)
 }
 
 func TestPerformDeactivationInvalidatesCache(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(43253)
 	version := int64(7)
 
 	staleConfig := &appsec.GetConfigurationResponse{ID: configID, LatestVersion: 5}
-	err := cache.Set(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), staleConfig)
+	err := testCache.Set(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), staleConfig)
 	require.NoError(t, err)
 
 	client := edgegrid.NewTestClient()
@@ -2915,27 +2916,28 @@ func TestPerformDeactivationInvalidatesCache(t *testing.T) {
 		NotificationEmails: []string{"test@example.com"},
 		ResourceData:       newActivationTestResourceData(t, configID, version, "STAGING", "test note", []string{"test@example.com"}),
 		Logger:             akalog.NOPLogger(),
+		Cache:              testCache,
 	}
 
 	diags := performDeactivation(context.Background(), client.APPSEC, 999, params, activationResourceConfig{pollTimeUnit: time.Millisecond})
 	require.False(t, diags.HasError(), "performDeactivation should succeed: %v", diags)
 
 	out := &appsec.GetConfigurationResponse{}
-	err = cache.Get(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), out)
+	err = testCache.Get(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), out)
 	assert.ErrorIs(t, err, cache.ErrEntryNotFound, "cache should be invalidated after deactivation")
 
 	client.APPSEC.AssertExpectations(t)
 }
 
 func TestWaitForDeactivationInvalidatesCache(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(43253)
 	version := int64(7)
 
 	staleConfig := &appsec.GetConfigurationResponse{ID: configID, LatestVersion: 5}
-	err := cache.Set(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), staleConfig)
+	err := testCache.Set(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), staleConfig)
 	require.NoError(t, err)
 
 	client := edgegrid.NewTestClient()
@@ -2953,13 +2955,14 @@ func TestWaitForDeactivationInvalidatesCache(t *testing.T) {
 		NotificationEmails: []string{"test@example.com"},
 		ResourceData:       newActivationTestResourceData(t, configID, version, "STAGING", "test note", []string{"test@example.com"}),
 		Logger:             akalog.NOPLogger(),
+		Cache:              testCache,
 	}
 
 	diags := waitForDeactivation(context.Background(), client.APPSEC, currentVersion, params, activationResourceConfig{pollTimeUnit: time.Millisecond})
 	require.False(t, diags.HasError(), "waitForDeactivation should succeed: %v", diags)
 
 	out := &appsec.GetConfigurationResponse{}
-	err = cache.Get(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), out)
+	err = testCache.Get(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), out)
 	assert.ErrorIs(t, err, cache.ErrEntryNotFound, "cache should be invalidated after deactivation wait")
 
 	client.APPSEC.AssertExpectations(t)

@@ -49,7 +49,7 @@ func resourceAdvancedSettingsPIILearningCreate(ctx context.Context, d *schema.Re
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "piiLearningSetting", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "piiLearningSetting", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -84,7 +84,7 @@ func resourceAdvancedSettingsPIILearningRead(ctx context.Context, d *schema.Reso
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -119,7 +119,7 @@ func resourceAdvancedSettingsPIILearningUpdate(ctx context.Context, d *schema.Re
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "piiLearningSetting", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "piiLearningSetting", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -152,7 +152,7 @@ func resourceAdvancedSettingsPIILearningDelete(ctx context.Context, d *schema.Re
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "piiLearningSetting", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "piiLearningSetting", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}

@@ -134,7 +134,7 @@ func (r *urlProtectionActionResource) ValidateConfig(ctx context.Context, req re
 
 	client := r.Client.GetAPPSEC()
 
-	version, err := getLatestConfigVersion(ctx, config.ConfigID.ValueInt64(), r.Client.GetAPPSEC())
+	version, err := getLatestConfigVersion(ctx, config.ConfigID.ValueInt64(), r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to read latest config version from API", err.Error())
 		return
@@ -189,7 +189,7 @@ func (r *urlProtectionActionResource) Create(ctx context.Context, req resource.C
 	}
 
 	configID := data.ConfigID.ValueInt64()
-	version, err := getModifiableConfigVersion(ctx, configID, "urlProtectionAction", r.Client.GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, "urlProtectionAction", r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to read latest config version from API", err.Error())
 		return
@@ -254,7 +254,7 @@ func (r *urlProtectionActionResource) Read(ctx context.Context, req resource.Rea
 	}
 
 	configID := data.ConfigID.ValueInt64()
-	version, err := getLatestConfigVersion(ctx, configID, r.Client.GetAPPSEC())
+	version, err := getLatestConfigVersion(ctx, configID, r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to read config version", err.Error())
 		return
@@ -306,7 +306,7 @@ func (r *urlProtectionActionResource) Update(ctx context.Context, req resource.U
 	}
 
 	configID := data.ConfigID.ValueInt64()
-	version, err := getModifiableConfigVersion(ctx, configID, "urlProtectionAction", r.Client.GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, "urlProtectionAction", r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to read latest config version from API", err.Error())
 		return
@@ -384,7 +384,7 @@ func (r *urlProtectionActionResource) Delete(ctx context.Context, req resource.D
 	}
 
 	configID := data.ConfigID.ValueInt64()
-	version, err := getModifiableConfigVersion(ctx, configID, "urlProtectionAction", r.Client.GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, "urlProtectionAction", r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to read latest config version from API", err.Error())
 		return

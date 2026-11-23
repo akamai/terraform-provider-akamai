@@ -108,7 +108,7 @@ func (r *behavioralDDoSActionResource) Create(ctx context.Context, req resource.
 	}
 
 	configID := data.ConfigID.ValueInt64()
-	version, err := getModifiableConfigVersion(ctx, configID, "behavioralDDoSAction", r.Client.GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, "behavioralDDoSAction", r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("getting modifiable config version", err.Error())
 		return
@@ -149,7 +149,7 @@ func (r *behavioralDDoSActionResource) Read(ctx context.Context, req resource.Re
 	}
 
 	configID := data.ConfigID.ValueInt64()
-	version, err := getLatestConfigVersion(ctx, configID, r.Client.GetAPPSEC())
+	version, err := getLatestConfigVersion(ctx, configID, r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("getting latest config version", err.Error())
 		return
@@ -212,7 +212,7 @@ func (r *behavioralDDoSActionResource) Update(ctx context.Context, req resource.
 	}
 
 	configID := data.ConfigID.ValueInt64()
-	version, err := getModifiableConfigVersion(ctx, configID, "behavioralDDoSAction", r.Client.GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, "behavioralDDoSAction", r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("getting modifiable config version", err.Error())
 		return
@@ -253,7 +253,7 @@ func (r *behavioralDDoSActionResource) Delete(ctx context.Context, req resource.
 	}
 
 	configID := data.ConfigID.ValueInt64()
-	version, err := getModifiableConfigVersion(ctx, configID, "behavioralDDoSAction", r.Client.GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, "behavioralDDoSAction", r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("getting modifiable config version", err.Error())
 		return

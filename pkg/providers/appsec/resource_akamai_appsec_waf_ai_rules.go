@@ -183,7 +183,7 @@ func (r *wafAIRulesResource) Create(ctx context.Context, req resource.CreateRequ
 	policyID := data.SecurityPolicyID.ValueString()
 	client := r.Client.GetAPPSEC()
 
-	version, err := getModifiableConfigVersion(ctx, configID, wafAIRulesResourceName, client)
+	version, err := getModifiableConfigVersion(ctx, configID, wafAIRulesResourceName, client, r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("fetching modifiable config version", err.Error())
 		return
@@ -242,7 +242,7 @@ func (r *wafAIRulesResource) Read(ctx context.Context, req resource.ReadRequest,
 	policyID := data.SecurityPolicyID.ValueString()
 	client := r.Client.GetAPPSEC()
 
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("fetching latest config version", err.Error())
 		return
@@ -304,7 +304,7 @@ func (r *wafAIRulesResource) Update(ctx context.Context, req resource.UpdateRequ
 	policyID := plan.SecurityPolicyID.ValueString()
 	client := r.Client.GetAPPSEC()
 
-	version, err := getModifiableConfigVersion(ctx, configID, wafAIRulesResourceName, client)
+	version, err := getModifiableConfigVersion(ctx, configID, wafAIRulesResourceName, client, r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("fetching modifiable config version", err.Error())
 		return
@@ -366,7 +366,7 @@ func (r *wafAIRulesResource) Delete(ctx context.Context, req resource.DeleteRequ
 		configID := data.ConfigID.ValueInt64()
 		policyID := data.SecurityPolicyID.ValueString()
 		client := r.Client.GetAPPSEC()
-		version, err := getModifiableConfigVersion(ctx, configID, wafAIRulesResourceName, client)
+		version, err := getModifiableConfigVersion(ctx, configID, wafAIRulesResourceName, client, r.Cache)
 		if err != nil {
 			resp.Diagnostics.AddError("fetching modifiable config version", err.Error())
 			return
@@ -397,7 +397,7 @@ func (r *wafAIRulesResource) Delete(ctx context.Context, req resource.DeleteRequ
 	policyID := data.SecurityPolicyID.ValueString()
 	client := r.Client.GetAPPSEC()
 
-	version, err := getModifiableConfigVersion(ctx, configID, wafAIRulesResourceName, client)
+	version, err := getModifiableConfigVersion(ctx, configID, wafAIRulesResourceName, client, r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("fetching modifiable config version", err.Error())
 		return
@@ -440,7 +440,7 @@ func (r *wafAIRulesResource) ImportState(ctx context.Context, req resource.Impor
 
 	client := r.Client.GetAPPSEC()
 
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("fetching latest config version", err.Error())
 		return

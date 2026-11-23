@@ -53,7 +53,7 @@ func resourceTransactionalEndpointProtectionCreate(ctx context.Context, d *schem
 		return diag.FromErr(err)
 	}
 
-	version, err := getModifiableConfigVersion(ctx, configID, "transactionalEndpointProtection", meta.Client().GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, "transactionalEndpointProtection", meta.Client().GetAPPSEC(), meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -91,7 +91,7 @@ func resourceTransactionalEndpointProtectionRead(ctx context.Context, d *schema.
 		return diag.FromErr(err)
 	}
 
-	version, err := getLatestConfigVersion(ctx, configID, meta.Client().GetAPPSEC())
+	version, err := getLatestConfigVersion(ctx, configID, meta.Client().GetAPPSEC(), meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -136,7 +136,7 @@ func resourceTransactionalEndpointProtectionUpdate(ctx context.Context, d *schem
 		return diag.FromErr(err)
 	}
 
-	version, err := getModifiableConfigVersion(ctx, configID, "transactionalEndpointProtection", meta.Client().GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, "transactionalEndpointProtection", meta.Client().GetAPPSEC(), meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}

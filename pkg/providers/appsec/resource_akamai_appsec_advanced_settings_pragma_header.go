@@ -61,7 +61,7 @@ func resourceAdvancedSettingsPragmaHeaderCreate(ctx context.Context, d *schema.R
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "pragmaSetting", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "pragmaSetting", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -111,7 +111,7 @@ func resourceAdvancedSettingsPragmaHeaderRead(ctx context.Context, d *schema.Res
 		if err != nil {
 			return diag.FromErr(err)
 		}
-		version, err := getLatestConfigVersion(ctx, configID, client)
+		version, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 		if err != nil {
 			return diag.FromErr(err)
 		}
@@ -125,7 +125,7 @@ func resourceAdvancedSettingsPragmaHeaderRead(ctx context.Context, d *schema.Res
 		if err != nil {
 			return diag.FromErr(err)
 		}
-		version, err := getLatestConfigVersion(ctx, configID, client)
+		version, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 		if err != nil {
 			return diag.FromErr(err)
 		}
@@ -179,7 +179,7 @@ func resourceAdvancedSettingsPragmaHeaderDelete(ctx context.Context, d *schema.R
 		if err != nil {
 			return diag.FromErr(err)
 		}
-		version, err := getModifiableConfigVersion(ctx, configID, "pragmaSetting", client)
+		version, err := getModifiableConfigVersion(ctx, configID, "pragmaSetting", client, meta.Cache())
 		if err != nil {
 			return diag.FromErr(err)
 		}
@@ -194,7 +194,7 @@ func resourceAdvancedSettingsPragmaHeaderDelete(ctx context.Context, d *schema.R
 		if err != nil {
 			return diag.FromErr(err)
 		}
-		version, err := getModifiableConfigVersion(ctx, configID, "pragmaSetting", client)
+		version, err := getModifiableConfigVersion(ctx, configID, "pragmaSetting", client, meta.Cache())
 		if err != nil {
 			return diag.FromErr(err)
 		}
@@ -227,7 +227,7 @@ func resourceAdvancedSettingsPragmaHeaderUpdate(ctx context.Context, d *schema.R
 		if err != nil {
 			return diag.FromErr(err)
 		}
-		version, err := getModifiableConfigVersion(ctx, configID, "pragmaSetting", client)
+		version, err := getModifiableConfigVersion(ctx, configID, "pragmaSetting", client, meta.Cache())
 		if err != nil {
 			return diag.FromErr(err)
 		}
@@ -242,7 +242,7 @@ func resourceAdvancedSettingsPragmaHeaderUpdate(ctx context.Context, d *schema.R
 		if err != nil {
 			return diag.FromErr(err)
 		}
-		version, err := getModifiableConfigVersion(ctx, configID, "pragmaSetting", client)
+		version, err := getModifiableConfigVersion(ctx, configID, "pragmaSetting", client, meta.Cache())
 		if err != nil {
 			return diag.FromErr(err)
 		}

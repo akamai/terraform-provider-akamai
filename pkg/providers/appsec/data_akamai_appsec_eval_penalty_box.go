@@ -57,7 +57,7 @@ func dataSourceEvalPenaltyBoxRead(ctx context.Context, d *schema.ResourceData, m
 	}
 	getPenaltyBox.ConfigID = configID
 
-	if getPenaltyBox.Version, err = getLatestConfigVersion(ctx, configID, client); err != nil {
+	if getPenaltyBox.Version, err = getLatestConfigVersion(ctx, configID, client, meta.Cache()); err != nil {
 		return diag.FromErr(err)
 	}
 

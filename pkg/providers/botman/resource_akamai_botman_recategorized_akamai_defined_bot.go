@@ -55,7 +55,7 @@ func resourceRecategorizedAkamaiDefinedBotCreate(ctx context.Context, d *schema.
 		return diag.FromErr(err)
 	}
 
-	version, err := getModifiableConfigVersion(ctx, configID, "RecategorizedAkamaiDefinedBot", meta.Client().GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, "RecategorizedAkamaiDefinedBot", meta.Client().GetAPPSEC(), meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -104,7 +104,7 @@ func resourceRecategorizedAkamaiDefinedBotRead(ctx context.Context, d *schema.Re
 		return diag.FromErr(err)
 	}
 
-	version, err := getLatestConfigVersion(ctx, configID, meta.Client().GetAPPSEC())
+	version, err := getLatestConfigVersion(ctx, configID, meta.Client().GetAPPSEC(), meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -152,7 +152,7 @@ func resourceRecategorizedAkamaiDefinedBotUpdate(ctx context.Context, d *schema.
 		return diag.FromErr(err)
 	}
 
-	version, err := getModifiableConfigVersion(ctx, configID, "RecategorizedAkamaiDefinedBot", meta.Client().GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, "RecategorizedAkamaiDefinedBot", meta.Client().GetAPPSEC(), meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -196,7 +196,7 @@ func resourceRecategorizedAkamaiDefinedBotDelete(ctx context.Context, d *schema.
 		return diag.FromErr(err)
 	}
 
-	version, err := getModifiableConfigVersion(ctx, configID, "RecategorizedAkamaiDefinedBot", meta.Client().GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, "RecategorizedAkamaiDefinedBot", meta.Client().GetAPPSEC(), meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/botman"
 	"github.com/akamai/terraform-provider-akamai/v12/internal/edgegrid"
+	"github.com/akamai/terraform-provider-akamai/v12/pkg/cache"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/testutils"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
@@ -18,7 +19,7 @@ func TestResourceBotDetectionAction(t *testing.T) {
 		expectedUpdateJSON := `{"testKey":"updated_testValue3"}`
 		client := setupMockedBotDetectionActionBotmanClient(false)
 		resource.UnitTest(t, resource.TestCase{
-			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(client, NewSubprovider()),
+			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactoryWithCache(client, cache.New(), NewSubprovider()),
 			Steps: []resource.TestStep{
 				{
 					Config: testutils.LoadFixtureString(t, "testdata/TestResourceBotDetectionAction/create.tf"),
@@ -40,7 +41,7 @@ func TestResourceBotDetectionAction(t *testing.T) {
 		client := setupMockedBotDetectionActionBotmanClient(true)
 
 		resource.UnitTest(t, resource.TestCase{
-			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(client, NewSubprovider()),
+			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactoryWithCache(client, cache.New(), NewSubprovider()),
 			Steps: []resource.TestStep{
 				{
 					Config: testutils.LoadFixtureString(t, "testdata/TestResourceBotDetectionAction/create.tf"),
@@ -60,7 +61,7 @@ func TestResourceBotDetectionAction(t *testing.T) {
 		client := setupMockedBotDetectionActionBotmanClient(true)
 
 		resource.UnitTest(t, resource.TestCase{
-			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(client, NewSubprovider()),
+			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactoryWithCache(client, cache.New(), NewSubprovider()),
 			Steps: []resource.TestStep{
 				{
 					Config: testutils.LoadFixtureString(t, "testdata/TestResourceBotDetectionAction/create.tf"),

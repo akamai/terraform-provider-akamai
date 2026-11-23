@@ -140,7 +140,7 @@ func (r *scriptBehaviorRuleResource) Create(ctx context.Context, req resource.Cr
 	client := r.Client.GetAPPSEC()
 	configID := plan.ConfigID.ValueInt64()
 
-	version, err := getModifiableConfigVersion(ctx, configID, "scriptBehaviorRule", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "scriptBehaviorRule", client, r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("getting modifiable config version", err.Error())
 		return
@@ -228,7 +228,7 @@ func (r *scriptBehaviorRuleResource) Update(ctx context.Context, req resource.Up
 	configID := plan.ConfigID.ValueInt64()
 	ruleID := plan.RuleID.ValueInt64()
 
-	version, err := getModifiableConfigVersion(ctx, configID, "scriptBehaviorRule", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "scriptBehaviorRule", client, r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("getting modifiable config version", err.Error())
 		return
@@ -278,7 +278,7 @@ func (r *scriptBehaviorRuleResource) Delete(ctx context.Context, req resource.De
 	client := r.Client.GetAPPSEC()
 	configID := state.ConfigID.ValueInt64()
 
-	version, err := getModifiableConfigVersion(ctx, configID, "scriptBehaviorRule", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "scriptBehaviorRule", client, r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("getting modifiable config version", err.Error())
 		return
@@ -337,7 +337,7 @@ func (r *scriptBehaviorRuleResource) read(ctx context.Context, data *scriptBehav
 	client := r.Client.GetAPPSEC()
 	configID := data.ConfigID.ValueInt64()
 
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, r.Cache)
 	if err != nil {
 		diags.AddError("getting latest config version", err.Error())
 		return false, diags

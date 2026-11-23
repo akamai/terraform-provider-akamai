@@ -56,6 +56,7 @@ func resourceReputationProfile() *schema.Resource {
 func resourceReputationProfileCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	meta := meta.Must(m)
 	client := meta.Client().GetAPPSEC()
+	passedCache := meta.Cache()
 	logger := meta.Log("APPSEC", "resourceReputationProfileCreate")
 	logger.Debug("in resourceReputationProfileCreate")
 
@@ -63,12 +64,12 @@ func resourceReputationProfileCreate(ctx context.Context, d *schema.ResourceData
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "reputationProfile", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "reputationProfile", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	defer invalidateReputationProfileCache(configID, version, logger)
+	defer invalidateReputationProfileCache(configID, version, logger, passedCache)
 
 	jsonpostpayload, err := tf.GetStringValue("reputation_profile", d)
 	if err != nil {
@@ -92,7 +93,7 @@ func resourceReputationProfileCreate(ctx context.Context, d *schema.ResourceData
 	d.SetId(fmt.Sprintf("%d:%d", createReputationProfile.ConfigID, response.ID))
 
 	// Drop the cached list before reading back, otherwise the read would not see the new profile.
-	invalidateReputationProfileCache(configID, version, logger)
+	invalidateReputationProfileCache(configID, version, logger, passedCache)
 	return resourceReputationProfileRead(ctx, d, m)
 }
 
@@ -116,7 +117,7 @@ func resourceReputationProfileRead(ctx context.Context, d *schema.ResourceData, 
 		return diag.FromErr(err)
 	}
 
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -149,6 +150,7 @@ func resourceReputationProfileRead(ctx context.Context, d *schema.ResourceData, 
 func resourceReputationProfileUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	meta := meta.Must(m)
 	client := meta.Client().GetAPPSEC()
+	passedCache := meta.Cache()
 	logger := meta.Log("APPSEC", "resourceReputationProfileUpdate")
 	logger.Debug("in resourceReputationProfileUpdate")
 
@@ -169,7 +171,7 @@ func resourceReputationProfileUpdate(ctx context.Context, d *schema.ResourceData
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "reputationProfile", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "reputationProfile", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -185,7 +187,7 @@ func resourceReputationProfileUpdate(ctx context.Context, d *schema.ResourceData
 	}
 
 	// Invalidate before the Read below, otherwise it would be served the stale cached list.
-	invalidateReputationProfileCache(configID, version, logger)
+	invalidateReputationProfileCache(configID, version, logger, passedCache)
 	_, err = client.UpdateReputationProfile(ctx, updateReputationProfile)
 	if err != nil {
 		logger.Errorf("calling 'updateReputationProfile': %s", err.Error())
@@ -198,6 +200,7 @@ func resourceReputationProfileUpdate(ctx context.Context, d *schema.ResourceData
 func resourceReputationProfileDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	meta := meta.Must(m)
 	client := meta.Client().GetAPPSEC()
+	passedCache := meta.Cache()
 	logger := meta.Log("APPSEC", "resourceReputationProfileDelete")
 	logger.Debug("in resourceReputationProfileDelete")
 
@@ -210,7 +213,7 @@ func resourceReputationProfileDelete(ctx context.Context, d *schema.ResourceData
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "reputationProfile", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "reputationProfile", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -220,7 +223,7 @@ func resourceReputationProfileDelete(ctx context.Context, d *schema.ResourceData
 		return diag.FromErr(err)
 	}
 
-	defer invalidateReputationProfileCache(configID, version, logger)
+	defer invalidateReputationProfileCache(configID, version, logger, passedCache)
 
 	deleteReputationProfile := appsec.RemoveReputationProfileRequest{
 		ConfigID:            configID,

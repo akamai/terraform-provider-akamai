@@ -257,7 +257,7 @@ func (r *clientsideProtectionConfigurationResource) upsert(ctx context.Context, 
 	configID := data.ConfigID.ValueInt64()
 	client := r.Client.GetAPPSEC()
 
-	version, err := getModifiableConfigVersion(ctx, configID, "clientsideProtectionConfiguration", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "clientsideProtectionConfiguration", client, r.Cache)
 	if err != nil {
 		diags.AddError("could not get modifiable config version", err.Error())
 		return diags
@@ -310,7 +310,7 @@ func (r *clientsideProtectionConfigurationResource) read(ctx context.Context, da
 	configID := data.ConfigID.ValueInt64()
 	client := r.Client.GetAPPSEC()
 
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, r.Cache)
 	if err != nil {
 		diags.AddError("could not get latest config version", err.Error())
 		return diags

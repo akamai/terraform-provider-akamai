@@ -44,9 +44,9 @@ func latestVersionCacheKey(configID int64) string {
 
 // invalidateConfigCache clears both cached versions for the given configID.
 // Call this after activation or deactivation completes, since either can change which version is active.
-func invalidateConfigCache(configID int64) {
-	_ = cache.Delete(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID))
-	_ = cache.Delete(cache.BucketName(SubproviderName), latestVersionCacheKey(configID))
+func invalidateConfigCache(configID int64, providerCache *cache.Cache) {
+	_ = providerCache.Delete(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID))
+	_ = providerCache.Delete(cache.BucketName(SubproviderName), latestVersionCacheKey(configID))
 }
 
 // getModifiableConfigVersion returns the number of the latest editable version
@@ -55,11 +55,11 @@ func invalidateConfigCache(configID int64) {
 // version is cloned and the new version's number is returned. API calls are made
 // using the supplied context and the passed API client.
 // A mutex prevents calls made by multiple resources from creating unnecessary clones.
-func getModifiableConfigVersion(ctx context.Context, configID int64, resource string, client appsec.APPSEC) (int64, error) {
+func getModifiableConfigVersion(ctx context.Context, configID int64, resource string, client appsec.APPSEC, providerCache *cache.Cache) (int64, error) {
 	// If the version info is in the cache, return it immediately.
 	cacheKey := modifiableVersionCacheKey(configID)
 	configuration := &appsec.GetConfigurationResponse{}
-	if err := cache.Get(cache.BucketName(SubproviderName), cacheKey, configuration); err == nil {
+	if err := providerCache.Get(cache.BucketName(SubproviderName), cacheKey, configuration); err == nil {
 		tflog.Debug(ctx, "returning modifiable version from cache", map[string]any{"resource": resource, "version": configuration.LatestVersion})
 		return configuration.LatestVersion, nil
 	}
@@ -72,7 +72,7 @@ func getModifiableConfigVersion(ctx context.Context, configID int64, resource st
 	}()
 
 	// If the version info is in the cache, return it immediately.
-	err := cache.Get(cache.BucketName(SubproviderName), cacheKey, configuration)
+	err := providerCache.Get(cache.BucketName(SubproviderName), cacheKey, configuration)
 	if err == nil {
 		tflog.Debug(ctx, "returning modifiable version from cache", map[string]any{"resource": resource, "version": configuration.LatestVersion})
 		return configuration.LatestVersion, nil
@@ -101,7 +101,7 @@ func getModifiableConfigVersion(ctx context.Context, configID int64, resource st
 
 	if isModifiable {
 		// Latest version is modifiable, cache and return it
-		if err := cache.Set(cache.BucketName(SubproviderName), cacheKey, configuration); err != nil {
+		if err := providerCache.Set(cache.BucketName(SubproviderName), cacheKey, configuration); err != nil {
 			if !errors.Is(err, cache.ErrDisabled) {
 				tflog.Error(ctx, "unable to set latestVersion into cache", map[string]any{"latestVersion": latestVersion, "error": err.Error()})
 			}
@@ -125,13 +125,13 @@ func getModifiableConfigVersion(ctx context.Context, configID int64, resource st
 	}
 
 	configuration.LatestVersion = ccr.Version
-	if err := cache.Set(cache.BucketName(SubproviderName), cacheKey, configuration); err != nil && !errors.Is(err, cache.ErrDisabled) {
+	if err := providerCache.Set(cache.BucketName(SubproviderName), cacheKey, configuration); err != nil && !errors.Is(err, cache.ErrDisabled) {
 		tflog.Error(ctx, "unable to set latestVersion into cache", map[string]any{"error": err.Error(), "latestVersion": latestVersion})
 	}
 	// Also update the shared getLatestConfigVersion cache so getLatestConfigVersion and
 	// getActiveConfigVersions immediately reflect the new LatestVersion without an extra API call.
 	latestCacheKey := latestVersionCacheKey(configID)
-	if err := cache.Set(cache.BucketName(SubproviderName), latestCacheKey, configuration); err != nil && !errors.Is(err, cache.ErrDisabled) {
+	if err := providerCache.Set(cache.BucketName(SubproviderName), latestCacheKey, configuration); err != nil && !errors.Is(err, cache.ErrDisabled) {
 		tflog.Error(ctx, "unable to update getLatestConfigVersion cache after clone", map[string]any{"error": err.Error(), "latestVersion": ccr.Version})
 	}
 
@@ -141,11 +141,11 @@ func getModifiableConfigVersion(ctx context.Context, configID int64, resource st
 
 // getLatestConfigVersion returns the latest version number of the given security
 // configuration. API calls are made using the supplied context and the passed API client.
-func getLatestConfigVersion(ctx context.Context, configID int64, client appsec.APPSEC) (int64, error) {
+func getLatestConfigVersion(ctx context.Context, configID int64, client appsec.APPSEC, providerCache *cache.Cache) (int64, error) {
 	// Return the cached value if we have one
 	cacheKey := latestVersionCacheKey(configID)
 	configuration := &appsec.GetConfigurationResponse{}
-	if err := cache.Get(cache.BucketName(SubproviderName), cacheKey, configuration); err == nil {
+	if err := providerCache.Get(cache.BucketName(SubproviderName), cacheKey, configuration); err == nil {
 		tflog.Debug(ctx, "found config in cache, returning latest version", map[string]any{"configID": configuration.ID, "version": configuration.LatestVersion})
 		return configuration.LatestVersion, nil
 	}
@@ -157,7 +157,7 @@ func getLatestConfigVersion(ctx context.Context, configID int64, client appsec.A
 		latestVersionMutex.Unlock()
 	}()
 
-	err := cache.Get(cache.BucketName(SubproviderName), cacheKey, configuration)
+	err := providerCache.Get(cache.BucketName(SubproviderName), cacheKey, configuration)
 	if err == nil {
 		tflog.Debug(ctx, "found config in cache, returning latest version", map[string]any{"configID": configuration.ID, "version": configuration.LatestVersion})
 		return configuration.LatestVersion, nil
@@ -173,7 +173,7 @@ func getLatestConfigVersion(ctx context.Context, configID int64, client appsec.A
 		tflog.Error(ctx, "error calling GetConfiguration", map[string]any{"error": err.Error(), "configID": configID})
 		return 0, err
 	}
-	if err := cache.Set(cache.BucketName(SubproviderName), cacheKey, configuration); err != nil && !errors.Is(err, cache.ErrDisabled) {
+	if err := providerCache.Set(cache.BucketName(SubproviderName), cacheKey, configuration); err != nil && !errors.Is(err, cache.ErrDisabled) {
 		tflog.Error(ctx, "error caching latestVersion into cache", map[string]any{"error": err.Error(), "latestVersion": configuration.LatestVersion})
 	}
 
@@ -184,12 +184,12 @@ func getLatestConfigVersion(ctx context.Context, configID int64, client appsec.A
 // getActiveConfigVersions returns the version numbers of the given security configuration
 // active in staging and production respectively. API calls are made using the supplied context
 // and the passed API client.
-func getActiveConfigVersions(ctx context.Context, configID int64, client appsec.APPSEC) (int64, int64, error) {
+func getActiveConfigVersions(ctx context.Context, configID int64, client appsec.APPSEC, providerCache *cache.Cache) (int64, int64, error) {
 	// Reuse the same cache key and mutex as getLatestConfigVersion — same API call, same response struct.
 	// This ensures both functions stay in sync: evicting one evicts the other.
 	cacheKey := latestVersionCacheKey(configID)
 	configuration := &appsec.GetConfigurationResponse{}
-	if err := cache.Get(cache.BucketName(SubproviderName), cacheKey, configuration); err == nil {
+	if err := providerCache.Get(cache.BucketName(SubproviderName), cacheKey, configuration); err == nil {
 		tflog.Debug(ctx, "found config in cache, returning active versions", map[string]any{
 			"configID": configID, "stagingVersion": configuration.StagingVersion, "productionVersion": configuration.ProductionVersion,
 		})
@@ -200,7 +200,7 @@ func getActiveConfigVersions(ctx context.Context, configID int64, client appsec.
 	defer latestVersionMutex.Unlock()
 
 	// Double-check after acquiring the lock — another goroutine may have populated it.
-	err := cache.Get(cache.BucketName(SubproviderName), cacheKey, configuration)
+	err := providerCache.Get(cache.BucketName(SubproviderName), cacheKey, configuration)
 	if err == nil {
 		return configuration.StagingVersion, configuration.ProductionVersion, nil
 	}
@@ -215,7 +215,7 @@ func getActiveConfigVersions(ctx context.Context, configID int64, client appsec.
 		tflog.Error(ctx, "error calling GetConfiguration", map[string]any{"error": err.Error()})
 		return 0, 0, err
 	}
-	if err := cache.Set(cache.BucketName(SubproviderName), cacheKey, configuration); err != nil && !errors.Is(err, cache.ErrDisabled) {
+	if err := providerCache.Set(cache.BucketName(SubproviderName), cacheKey, configuration); err != nil && !errors.Is(err, cache.ErrDisabled) {
 		tflog.Error(ctx, "error caching config", map[string]any{"error": err.Error()})
 	}
 	tflog.Debug(ctx, "returning active versions", map[string]any{

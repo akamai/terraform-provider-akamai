@@ -89,7 +89,7 @@ func dataSourceSelectableHostnamesRead(ctx context.Context, d *schema.ResourceDa
 
 	var version int64
 	if configID != 0 {
-		if version, err = getLatestConfigVersion(ctx, configID, client); err != nil {
+		if version, err = getLatestConfigVersion(ctx, configID, client, meta.Cache()); err != nil {
 			return diag.FromErr(err)
 		}
 	}

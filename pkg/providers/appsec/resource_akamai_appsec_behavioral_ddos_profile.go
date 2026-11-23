@@ -246,7 +246,7 @@ func (r *behavioralDDoSProfileResource) Create(ctx context.Context, req resource
 	}
 
 	configID := plan.ConfigID.ValueInt64()
-	version, err := getModifiableConfigVersion(ctx, configID, behavioralDDoSProfileResourceName, r.Client.GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, behavioralDDoSProfileResourceName, r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("getting modifiable config version", err.Error())
 		return
@@ -337,7 +337,7 @@ func (r *behavioralDDoSProfileResource) Read(ctx context.Context, req resource.R
 	configID := state.ConfigID.ValueInt64()
 	profileID := state.BehavioralDDoSProfileID.ValueInt64()
 
-	version, err := getLatestConfigVersion(ctx, configID, r.Client.GetAPPSEC())
+	version, err := getLatestConfigVersion(ctx, configID, r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("getting latest config version", err.Error())
 		return
@@ -406,7 +406,7 @@ func (r *behavioralDDoSProfileResource) Update(ctx context.Context, req resource
 	configID := plan.ConfigID.ValueInt64()
 	profileID := state.BehavioralDDoSProfileID.ValueInt64()
 
-	version, err := getModifiableConfigVersion(ctx, configID, behavioralDDoSProfileResourceName, r.Client.GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, behavioralDDoSProfileResourceName, r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("getting modifiable config version", err.Error())
 		return
@@ -499,7 +499,7 @@ func (r *behavioralDDoSProfileResource) Delete(ctx context.Context, req resource
 	configID := state.ConfigID.ValueInt64()
 	profileID := state.BehavioralDDoSProfileID.ValueInt64()
 
-	version, err := getModifiableConfigVersion(ctx, configID, behavioralDDoSProfileResourceName, r.Client.GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, behavioralDDoSProfileResourceName, r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("getting modifiable config version", err.Error())
 		return

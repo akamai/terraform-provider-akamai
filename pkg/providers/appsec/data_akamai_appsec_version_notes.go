@@ -48,7 +48,7 @@ func dataSourceVersionNotesRead(ctx context.Context, d *schema.ResourceData, m i
 	}
 	getVersionNotes.ConfigID = configID
 
-	if getVersionNotes.Version, err = getLatestConfigVersion(ctx, configID, client); err != nil {
+	if getVersionNotes.Version, err = getLatestConfigVersion(ctx, configID, client, meta.Cache()); err != nil {
 		return diag.FromErr(err)
 	}
 

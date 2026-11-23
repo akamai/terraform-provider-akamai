@@ -66,7 +66,7 @@ func (d *behavioralDDoSProfilesDataSource) Read(ctx context.Context, req datasou
 	client := d.Client.GetAPPSEC()
 	configID := data.ConfigID.ValueInt64()
 
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, d.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("getting latest config version", err.Error())
 		return

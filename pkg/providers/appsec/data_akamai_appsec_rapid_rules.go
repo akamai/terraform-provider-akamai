@@ -166,7 +166,7 @@ func (d *rapidRulesDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		IncludeExpiryDetails: includeExpiry,
 	}
 
-	version, err := getLatestConfigVersion(ctx, configID, d.Client.GetAPPSEC())
+	version, err := getLatestConfigVersion(ctx, configID, d.Client.GetAPPSEC(), d.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("invalid config version", err.Error())
 		return

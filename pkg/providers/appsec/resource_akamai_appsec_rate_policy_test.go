@@ -6,16 +6,16 @@ import (
 
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/appsec"
 	"github.com/akamai/terraform-provider-akamai/v12/internal/edgegrid"
+	"github.com/akamai/terraform-provider-akamai/v12/pkg/cache"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/testutils"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/stretchr/testify/require"
 )
 
 func TestAkamaiRatePolicy_res_basic(t *testing.T) {
+	t.Parallel()
 	t.Run("match by RatePolicy ID", func(t *testing.T) {
-		clearCache()
-		defer clearCache()
-
+		t.Parallel()
 		client := edgegrid.NewTestClient()
 		configResponse := appsec.GetConfigurationResponse{}
 		err := json.Unmarshal(testutils.LoadFixtureBytes(t, "testdata/TestResConfiguration/LatestConfiguration.json"), &configResponse)
@@ -69,7 +69,7 @@ func TestAkamaiRatePolicy_res_basic(t *testing.T) {
 
 		mockGetConfigurationVersionDefault(client.APPSEC)
 		resource.UnitTest(t, resource.TestCase{
-			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(client, NewSubprovider()),
+			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactoryWithCache(client, cache.New(), NewSubprovider()),
 			Steps: []resource.TestStep{
 				{
 					Config: testutils.LoadFixtureString(t, "testdata/TestResRatePolicy/match_by_id.tf"),
@@ -90,9 +90,7 @@ func TestAkamaiRatePolicy_res_basic(t *testing.T) {
 	})
 
 	t.Run("suppress counterType and penaltyBoxDuration attributes", func(t *testing.T) {
-		clearCache()
-		defer clearCache()
-
+		t.Parallel()
 		client := edgegrid.NewTestClient()
 		configResponse := appsec.GetConfigurationResponse{}
 		err := json.Unmarshal(testutils.LoadFixtureBytes(t, "testdata/TestResConfiguration/LatestConfiguration.json"), &configResponse)
@@ -146,7 +144,7 @@ func TestAkamaiRatePolicy_res_basic(t *testing.T) {
 
 		mockGetConfigurationVersionDefault(client.APPSEC)
 		resource.UnitTest(t, resource.TestCase{
-			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(client, NewSubprovider()),
+			ProtoV6ProviderFactories: testutils.NewTestProtoV6SDKProviderFactoryWithCache(client, cache.New(), NewSubprovider()),
 			Steps: []resource.TestStep{
 				{
 					Config: testutils.LoadFixtureString(t, "testdata/TestResRatePolicy/suppress/match_by_id.tf"),

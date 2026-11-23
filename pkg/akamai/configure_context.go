@@ -28,6 +28,7 @@ type contextConfig struct {
 	ctx            context.Context
 	requestLimit   int
 	enableCache    bool
+	cache          *cache.Cache
 	retryMax       int
 	retryWaitMin   time.Duration
 	retryWaitMax   time.Duration
@@ -55,7 +56,11 @@ func configureContext(cfg contextConfig) (*meta.OperationMeta, error) {
 	if err != nil {
 		return nil, err
 	}
-	cache.Enable(cfg.enableCache)
+	if cfg.cache == nil {
+		cache.Default().Enable(cfg.enableCache)
+	} else {
+		cfg.cache.Enable(cfg.enableCache)
+	}
 
 	return meta.New(sess, log.HCLog(), operationID)
 }

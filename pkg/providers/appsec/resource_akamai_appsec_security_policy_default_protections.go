@@ -62,7 +62,7 @@ func resourceSecurityPolicyDefaultProtectionsCreate(ctx context.Context, d *sche
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "securityPolicy", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "securityPolicy", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -109,7 +109,7 @@ func resourceSecurityPolicyDefaultProtectionsRead(ctx context.Context, d *schema
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -158,7 +158,7 @@ func resourceSecurityPolicyDefaultProtectionsUpdate(ctx context.Context, d *sche
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "securityPolicy", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "securityPolicy", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -208,17 +208,17 @@ func resourceSecurityPolicyDefaultProtectionsDelete(ctx context.Context, d *sche
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "securityPolicy", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "securityPolicy", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
 	securityPolicyID := iDParts[1]
 
-	latestVersion, err := getLatestConfigVersion(ctx, configID, client)
+	latestVersion, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	stagingVersion, productionVersion, err := getActiveConfigVersions(ctx, configID, client)
+	stagingVersion, productionVersion, err := getActiveConfigVersions(ctx, configID, client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}

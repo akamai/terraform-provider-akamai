@@ -5,12 +5,14 @@ import (
 	"fmt"
 
 	"github.com/akamai/terraform-provider-akamai/v12/internal/edgegrid"
+	"github.com/akamai/terraform-provider-akamai/v12/pkg/cache"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 )
 
 // DataSource is the base struct for all data sources.
 type DataSource struct {
 	Client edgegrid.Client
+	Cache  *cache.Cache
 }
 
 // Configure implements datasource.DataSourceWithConfigure.
@@ -31,4 +33,5 @@ func (r *DataSource) Configure(_ context.Context, req datasource.ConfigureReques
 		return
 	}
 	r.Client = m.Client()
+	r.Cache = m.Cache()
 }

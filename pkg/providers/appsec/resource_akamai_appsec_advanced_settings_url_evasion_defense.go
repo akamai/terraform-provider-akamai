@@ -275,7 +275,7 @@ func (r *urlEvasionDefenseResource) ModifyPlan(ctx context.Context, req resource
 
 	configID := plan.ConfigID.ValueInt64()
 	client := r.Client.GetAPPSEC()
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError(readVersionError, err.Error())
 		return
@@ -343,7 +343,7 @@ func (r *urlEvasionDefenseResource) Read(ctx context.Context, req resource.ReadR
 
 	configID := state.ConfigID.ValueInt64()
 	client := r.Client.GetAPPSEC()
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError(readVersionError, err.Error())
 		return
@@ -413,7 +413,7 @@ func (r *urlEvasionDefenseResource) ImportState(ctx context.Context, request res
 	}
 
 	client := r.Client.GetAPPSEC()
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, r.Cache)
 	if err != nil {
 		response.Diagnostics.AddError(readVersionError, err.Error())
 		return
@@ -447,7 +447,7 @@ func (r *urlEvasionDefenseResource) update(ctx context.Context, data *urlEvasion
 
 	configID := data.ConfigID.ValueInt64()
 	client := r.Client.GetAPPSEC()
-	version, err := getModifiableConfigVersion(ctx, configID, "urlEvasionDefense", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "urlEvasionDefense", client, r.Cache)
 	if err != nil {
 		diags.AddError(readVersionError, err.Error())
 		return diags
@@ -485,7 +485,7 @@ func (r *urlEvasionDefenseResource) updateAndRefresh(ctx context.Context, data *
 
 	configID := data.ConfigID.ValueInt64()
 	client := r.Client.GetAPPSEC()
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, r.Cache)
 	if err != nil {
 		diags.AddError(readVersionError, err.Error())
 		return diags

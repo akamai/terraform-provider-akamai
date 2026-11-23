@@ -178,7 +178,7 @@ func (d *urlEvasionDefenseDataSource) Read(ctx context.Context, req datasource.R
 
 	configID := data.ConfigID.ValueInt64()
 	client := d.Client.GetAPPSEC()
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, d.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("invalid config version", err.Error())
 		return

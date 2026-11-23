@@ -6,16 +6,16 @@ import (
 
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/appsec"
 	"github.com/akamai/terraform-provider-akamai/v12/internal/edgegrid"
+	"github.com/akamai/terraform-provider-akamai/v12/pkg/cache"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/testutils"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/stretchr/testify/require"
 )
 
 func TestAkamaiMatchTarget_res_basic(t *testing.T) {
+	t.Parallel()
 	t.Run("match by MatchTarget ID", func(t *testing.T) {
-		clearCache()
-		defer clearCache()
-
+		t.Parallel()
 		client := edgegrid.NewTestClient()
 
 		updateMatchTargetResponse := appsec.UpdateMatchTargetResponse{}
@@ -76,7 +76,7 @@ func TestAkamaiMatchTarget_res_basic(t *testing.T) {
 
 		mockGetConfigurationVersionDefault(client.APPSEC)
 		resource.UnitTest(t, resource.TestCase{
-			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(client, NewSubprovider()),
+			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactoryWithCache(client, cache.New(), NewSubprovider()),
 			Steps: []resource.TestStep{
 				{
 					Config: testutils.LoadFixtureString(t, "testdata/TestResMatchTarget/match_by_id.tf"),
@@ -97,9 +97,7 @@ func TestAkamaiMatchTarget_res_basic(t *testing.T) {
 	})
 
 	t.Run("no drift on match target lists sequence mismatch", func(t *testing.T) {
-		clearCache()
-		defer clearCache()
-
+		t.Parallel()
 		client := edgegrid.NewTestClient()
 
 		getMatchTargetResponse := appsec.GetMatchTargetResponse{}
@@ -143,7 +141,7 @@ func TestAkamaiMatchTarget_res_basic(t *testing.T) {
 
 		mockGetConfigurationVersionDefault(client.APPSEC)
 		resource.UnitTest(t, resource.TestCase{
-			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(client, NewSubprovider()),
+			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactoryWithCache(client, cache.New(), NewSubprovider()),
 			Steps: []resource.TestStep{
 				{
 					Config: testutils.LoadFixtureString(t, "testdata/TestResMatchTarget/match_by_id.tf"),
@@ -159,9 +157,7 @@ func TestAkamaiMatchTarget_res_basic(t *testing.T) {
 	})
 
 	t.Run("some values should not drift on non changed list or struct values sequence mismatch", func(t *testing.T) {
-		clearCache()
-		defer clearCache()
-
+		t.Parallel()
 		client := edgegrid.NewTestClient()
 
 		getMatchTargetResponse := appsec.GetMatchTargetResponse{}
@@ -208,7 +204,7 @@ func TestAkamaiMatchTarget_res_basic(t *testing.T) {
 
 		mockGetConfigurationVersionDefault(client.APPSEC)
 		resource.UnitTest(t, resource.TestCase{
-			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(client, NewSubprovider()),
+			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactoryWithCache(client, cache.New(), NewSubprovider()),
 			Steps: []resource.TestStep{
 				{
 					Config: testutils.LoadFixtureString(t, "testdata/TestResMatchTarget/match_by_id.tf"),
@@ -225,9 +221,7 @@ func TestAkamaiMatchTarget_res_basic(t *testing.T) {
 	})
 
 	t.Run("Import match target resource", func(t *testing.T) {
-		clearCache()
-		defer clearCache()
-
+		t.Parallel()
 		client := edgegrid.NewTestClient()
 		getMatchTargetResponse := appsec.GetMatchTargetResponse{}
 		err := json.Unmarshal(testutils.LoadFixtureBytes(t, "testdata/TestResMatchTarget/MatchTargetSequenceChanged.json"), &getMatchTargetResponse)
@@ -268,7 +262,7 @@ func TestAkamaiMatchTarget_res_basic(t *testing.T) {
 
 		mockGetConfigurationVersionDefault(client.APPSEC)
 		resource.UnitTest(t, resource.TestCase{
-			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(client, NewSubprovider()),
+			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactoryWithCache(client, cache.New(), NewSubprovider()),
 			Steps: []resource.TestStep{
 				{
 					Config: testutils.LoadFixtureString(t, "testdata/TestResMatchTarget/match_by_id.tf"),

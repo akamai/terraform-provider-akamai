@@ -124,7 +124,7 @@ func (d *clientsideProtectionConfigurationDataSource) Read(ctx context.Context, 
 	configID := data.ConfigID.ValueInt64()
 	client := d.Client.GetAPPSEC()
 
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, d.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("could not get latest config version", err.Error())
 		return

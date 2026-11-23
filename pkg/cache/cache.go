@@ -24,7 +24,8 @@ var (
 
 var defaultCache = newCache(10 * time.Minute)
 
-type cache struct {
+// Cache stores provider cache entries and controls whether caching is enabled.
+type Cache struct {
 	cache   *bigcache.BigCache
 	enabled atomic.Bool
 }
@@ -42,30 +43,40 @@ type Bucket interface {
 	Name() string
 }
 
-func newCache(eviction time.Duration) *cache {
+func newCache(eviction time.Duration) *Cache {
 	c, err := bigcache.NewBigCache(bigcache.DefaultConfig(eviction))
 	if err != nil {
 		panic(err)
 	}
 
-	return &cache{cache: c}
+	return &Cache{cache: c}
 }
 
-// Enable is used to enable or disable cache
-func Enable(enabled bool) {
-	defaultCache.enabled.Store(enabled)
+// New returns an independent cache instance.
+func New() *Cache {
+	return newCache(10 * time.Minute)
 }
 
-// IsEnabled returns whether cache is enabled
-func IsEnabled() bool {
-	return defaultCache.enabled.Load()
+// Default returns the process-global cache used by production code.
+func Default() *Cache {
+	return defaultCache
 }
 
-// Set sets the given value under the key in cache
-func Set(bucket Bucket, key string, val any) error {
+// Enable enables or disables this cache instance.
+func (c *Cache) Enable(enabled bool) {
+	c.enabled.Store(enabled)
+}
+
+// IsEnabled reports whether this cache instance is enabled.
+func (c *Cache) IsEnabled() bool {
+	return c.enabled.Load()
+}
+
+// Set sets the given value under the key in this cache instance.
+func (c *Cache) Set(bucket Bucket, key string, val any) error {
 	log := log.Get("cache", "CacheSet")
 
-	if !defaultCache.enabled.Load() {
+	if !c.enabled.Load() {
 		log.Debug("cache disabled")
 		return ErrDisabled
 	}
@@ -77,18 +88,16 @@ func Set(bucket Bucket, key string, val any) error {
 		return fmt.Errorf("failed to marshal object to cache: %w", err)
 	}
 
-	log.Debugf("cache set for for key %s [%d bytes]", key, len(data))
+	log.Debugf("cache set for key %s [%d bytes]", key, len(data))
 
-	return defaultCache.cache.Set(key, data)
+	return c.cache.Set(key, data)
 }
 
-// Del removes the value stored under the key from cache.
-// Unlike Delete, Del performs a hard remove and returns ErrEntryNotFound if the key does not exist.
-// For cache invalidation paths where the key may or may not be set, prefer Delete.
-func Del(bucket Bucket, key string) error {
+// Del removes the value stored under the key from this cache instance.
+func (c *Cache) Del(bucket Bucket, key string) error {
 	log := log.Get("cache", "CacheDel")
 
-	if !defaultCache.enabled.Load() {
+	if !c.enabled.Load() {
 		log.Debug("cache disabled")
 		return ErrDisabled
 	}
@@ -96,7 +105,7 @@ func Del(bucket Bucket, key string) error {
 	key = fmt.Sprintf("%s:%s", key, bucket.Name())
 	log.Debugf("cache delete for key %s", key)
 
-	if err := defaultCache.cache.Delete(key); err != nil {
+	if err := c.cache.Delete(key); err != nil {
 		if errors.Is(err, bigcache.ErrEntryNotFound) {
 			return ErrEntryNotFound
 		}
@@ -105,14 +114,11 @@ func Del(bucket Bucket, key string) error {
 	return nil
 }
 
-// Delete marks the value stored under key as deleted. Subsequent Get calls for
-// the same key return ErrEntryNotFound. A later Set call restores the key normally.
-// Unlike Del, Delete never returns ErrEntryNotFound — it is safe to call on a key
-// that was never set.
-func Delete(bucket Bucket, key string) error {
+// Delete marks the value stored under key as deleted in this cache instance.
+func (c *Cache) Delete(bucket Bucket, key string) error {
 	log := log.Get("cache", "CacheDelete")
 
-	if !defaultCache.enabled.Load() {
+	if !c.enabled.Load() {
 		log.Debug("cache disabled")
 		return ErrDisabled
 	}
@@ -120,21 +126,21 @@ func Delete(bucket Bucket, key string) error {
 	key = fmt.Sprintf("%s:%s", key, bucket.Name())
 	log.Debugf("cache soft-delete for key %s", key)
 
-	return defaultCache.cache.Set(key, deletedSentinel)
+	return c.cache.Set(key, deletedSentinel)
 }
 
-// Get returns value stored under the key from cache and writes it into out
-func Get(bucket Bucket, key string, out any) error {
+// Get returns value stored under the key from this cache instance.
+func (c *Cache) Get(bucket Bucket, key string, out any) error {
 	log := log.Get("cache", "CacheGet")
 
-	if !defaultCache.enabled.Load() {
+	if !c.enabled.Load() {
 		log.Debug("cache disabled")
 		return ErrDisabled
 	}
 
 	key = fmt.Sprintf("%s:%s", key, bucket.Name())
 
-	data, err := defaultCache.cache.Get(key)
+	data, err := c.cache.Get(key)
 	if err != nil {
 		if errors.Is(err, bigcache.ErrEntryNotFound) {
 			log.Debugf("cache miss for key %s", key)

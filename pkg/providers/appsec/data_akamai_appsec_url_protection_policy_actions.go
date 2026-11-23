@@ -83,7 +83,7 @@ func (d *urlProtectionPolicyActionsDataSource) Read(ctx context.Context, req dat
 	policyID := data.SecurityPolicyID.ValueString()
 	urlProtectionID := data.URLProtectionPolicyID.ValueInt64()
 
-	version, err := getLatestConfigVersion(ctx, configID, d.Client.GetAPPSEC())
+	version, err := getLatestConfigVersion(ctx, configID, d.Client.GetAPPSEC(), d.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("Read URL Protection Policy Actions failed", err.Error())
 		return

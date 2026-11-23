@@ -100,7 +100,7 @@ func (r resourceOperationsDataSource) Read(ctx context.Context, request datasour
 		return
 	}
 
-	apiResponse, err := searchResourceAndOperations(ctx, r.Client.GetAPIDefinitions(), data)
+	apiResponse, err := searchResourceAndOperations(ctx, r.Client.GetAPIDefinitions(), data, r.Cache)
 	if err != nil {
 		response.Diagnostics.AddError(
 			"Error retrieving resource operations",
@@ -161,13 +161,13 @@ func (r resourceOperationsDataSource) Read(ctx context.Context, request datasour
 	}
 }
 
-func searchResourceAndOperations(ctx context.Context, client apidefinitions.APIDefinitions, data resourceOperationsModel) (*apidefinitions.SearchResourceOperationsResponse, error) {
+func searchResourceAndOperations(ctx context.Context, client apidefinitions.APIDefinitions, data resourceOperationsModel, providerCache *cache.Cache) (*apidefinitions.SearchResourceOperationsResponse, error) {
 	tflog.Debug(ctx, "API Definitions search Resource Operations")
 	cacheKey := fmt.Sprintf("%s:%d", "searchResourceAndOperations", data.APIID.ValueInt64())
 
 	apiResponse := &apidefinitions.SearchResourceOperationsResponse{}
 
-	err := cache.Get(cache.BucketName(SubproviderName), cacheKey, apiResponse)
+	err := providerCache.Get(cache.BucketName(SubproviderName), cacheKey, apiResponse)
 
 	if err == nil {
 		// Successfully retrieved from cache
@@ -180,7 +180,7 @@ func searchResourceAndOperations(ctx context.Context, client apidefinitions.APID
 		resourceOperationsDataSourceMutex.Unlock()
 	}()
 
-	err = cache.Get(cache.BucketName(SubproviderName), cacheKey, apiResponse)
+	err = providerCache.Get(cache.BucketName(SubproviderName), cacheKey, apiResponse)
 	if err == nil {
 		return apiResponse, nil
 	}
@@ -190,7 +190,7 @@ func searchResourceAndOperations(ctx context.Context, client apidefinitions.APID
 		return nil, err
 	}
 
-	err = cache.Set(cache.BucketName(SubproviderName), cacheKey, apiResponse)
+	err = providerCache.Set(cache.BucketName(SubproviderName), cacheKey, apiResponse)
 
 	if err != nil && !errors.Is(err, cache.ErrDisabled) {
 		return nil, err

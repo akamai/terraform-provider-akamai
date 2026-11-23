@@ -47,7 +47,7 @@ func TestConfigureCache_EnabledInContext(t *testing.T) {
 			_, diagnostics := prov().ConfigureContextFunc(ctx, test.resourceLocalData)
 			require.False(t, diagnostics.HasError(), fmt.Sprintf("unexpected error in diagnostics: %v", diagnostics))
 
-			assert.Equal(t, test.expectedCacheEnabledState, cache.IsEnabled())
+			assert.Equal(t, test.expectedCacheEnabledState, cache.Default().IsEnabled())
 		})
 	}
 }
