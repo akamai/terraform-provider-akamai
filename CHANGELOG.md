@@ -170,7 +170,7 @@
 
 
 * Image and Video Manager
-  * Added the `environments` attribute to the `akamai_imaging_policy_set` resource.
+  * Added support for Delivery Usability - added the read-only `environments` attribute in the `akamai_imaging_policy_set` resource.
 
 
 
