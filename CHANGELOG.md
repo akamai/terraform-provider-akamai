@@ -4,9 +4,6 @@
 
 #### BREAKING CHANGES:
 
-* Cloud Access
-  * Removed the `akamai_cloudaccess_key_properties` data source. Use the `akamai_cloudaccess_key_version_associations` instead, which provides the same property data along with Delivery Manager environment associations.
-
 
 
 
@@ -339,6 +336,12 @@
 
 
 
+
+
+#### DEPRECATIONS:
+
+* Cloud Access
+  * Deprecated the `akamai_cloudaccess_key_properties` data source. Use `akamai_cloudaccess_key_version_associations` instead.
 
 
 

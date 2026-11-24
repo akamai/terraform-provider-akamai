@@ -40,6 +40,7 @@ func (p *Subprovider) FrameworkDataSources() []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		NewKeyAssociationsDataSource,
 		NewKeyDataSource,
+		NewKeyPropertiesDataSource,
 		NewKeysDataSource,
 		NewKeyVersionsDataSource,
 	}
