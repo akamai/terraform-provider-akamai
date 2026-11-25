@@ -301,6 +301,53 @@
 
 
 
+* Global
+  * Migrated Terraform to version `1.16.7`.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+* General
+  * Updated various dependencies. 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
