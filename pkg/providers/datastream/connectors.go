@@ -419,8 +419,16 @@ func MapNewRelicConnector(c datastream.Destination, state map[string]interface{}
 		"custom_header_value": c.CustomHeaderValue,
 	}
 	setNonNilItemsFromState(state, rv, "auth_token")
+	// The API fills in the default content type when none is set. Keep the empty value from the configuration, so that
+	// the default doesn't show up as a difference on every plan. A content type other than the default is never hidden.
+	if contentType, ok := state["content_type"].(string); ok && contentType == "" && c.ContentType == newRelicDefaultContentType {
+		rv["content_type"] = ""
+	}
 	return rv
 }
+
+// newRelicDefaultContentType is the content type that the API uses for a New Relic connector without one.
+const newRelicDefaultContentType = "application/json"
 
 // GetElasticsearchConnector builds ElasticsearchConnector structure
 func GetElasticsearchConnector(props map[string]interface{}) datastream.AbstractConnector {

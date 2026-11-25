@@ -14,6 +14,7 @@ import (
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/cloudwrapper"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/cps"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/datastream"
+	datastreamv4 "github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/datastream/v4"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/dns"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/domainownership"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/eaa"
@@ -48,6 +49,7 @@ type TestClient struct {
 	CloudWrapper      *cloudwrapper.Mock
 	CPS               *cps.Mock
 	DataStream        *datastream.Mock
+	DataStreamV4      *datastreamv4.Mock
 	DNS               *dns.Mock
 	DomainOwnership   *domainownership.Mock
 	EAA               *eaa.Mock
@@ -79,6 +81,7 @@ func NewTestClient() *TestClient {
 		CloudWrapper:      &cloudwrapper.Mock{},
 		CPS:               &cps.Mock{},
 		DataStream:        &datastream.Mock{},
+		DataStreamV4:      &datastreamv4.Mock{},
 		DNS:               &dns.Mock{},
 		DomainOwnership:   &domainownership.Mock{},
 		EAA:               &eaa.Mock{},
@@ -158,6 +161,11 @@ func (c *TestClient) GetCPS() cps.CPS {
 // GetDataStream returns the mock DataStream client.
 func (c *TestClient) GetDataStream() datastream.DS {
 	return c.DataStream
+}
+
+// GetDataStreamV4 returns the mock DataStream V4 client.
+func (c *TestClient) GetDataStreamV4() datastreamv4.DS {
+	return c.DataStreamV4
 }
 
 // GetDNS returns the mock DNS client.

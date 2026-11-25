@@ -27,11 +27,14 @@ func dataAkamaiDatastreamActivationHistory() *schema.Resource {
 			"log_type": {
 				Type:        schema.TypeString,
 				Optional:    true,
-				Description: "The type of logs for which to retrieve activation history. Valid values are `CDN`, `APPSEC`, and `ANSWERX`. If not specified, defaults to `CDN`.",
+				Description: "The type of logs for which to retrieve activation history. Valid values are `CDN`, `APPSEC`, `ANSWERX`, `EDGEWORKERS`, `EDNS`, and `GTM`. If not specified, defaults to `CDN`.",
 				ValidateDiagFunc: validation.ToDiagFunc(validation.StringInSlice([]string{
 					string(datastream.LogTypeCDN),
 					string(datastream.LogTypeAppSec),
 					string(datastream.LogTypeAnswerX),
+					string(datastream.LogTypeEdgeWorkers),
+					string(datastream.LogTypeEDNS),
+					string(datastream.LogTypeGTM),
 				}, true)),
 			},
 			"activations": {

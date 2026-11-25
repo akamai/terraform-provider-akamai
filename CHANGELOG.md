@@ -152,6 +152,30 @@
 
 
 
+* DataStream
+  * (Beta) Added the `delivery_manager_support` argument to the `akamai_datastream` resource and to the `akamai_datastreams` and `akamai_datastream_dataset_fields` data sources:
+    * With `delivery_manager_support = true`, a `CDN` stream can monitor Delivery Manager environments through the new `environments` argument, alone or together with properties, and can use the newest data set fields.
+    * The `properties` argument is no longer required when `environments` is set.
+    * Added the `websocket_dataset_fields` argument, which selects the WebSocket data set fields separately from the general fields in `dataset_fields`. A field ID that general and WebSocket logs share can be listed in both. After import, include the WebSocket fields in the configuration to retain them on updates.
+    * Added the `dataset_field_type` attribute, `General` or `WebSocket`, to the fields of the `akamai_datastream_dataset_fields` data source. It is set only with `delivery_manager_support = true`; without it, the attribute is always empty, so don't filter the fields by it.
+    * A stream can monitor at most 1,000 properties and environments combined.
+    * The `akamai_datastreams` data source lists the properties and environments of every stream, and `akamai_datastream_dataset_fields` lists the newest fields.
+    * Adding or changing the argument on an existing stream doesn't modify the stream.
+    * Only the `CDN` log type supports it, so the provider returns an error for other log types.
+    * The streams are account-wide, so `contract_id` and `group_id` are not allowed with it.
+    * To import a stream with the mode enabled, add `,with_delivery_manager_support` to the import ID.
+    * The provider detects a stream whose Delivery Manager environments were added outside Terraform: when a refresh, a plan, or a plain-ID import finds them, it reads the whole stream with the DataStream V4 API and records the environments and `delivery_manager_support = true` in the state. For a stream already in the state, it also warns that the stream requires Delivery Manager support, and the plan shows the drift. Streams without environments keep using the V3 API, without an extra request.
+  * Added support for the `EDGEWORKERS`, `EDNS` and `GTM` log types in the `akamai_datastream` resource, in the `akamai_datastreams` and `akamai_datastream_activation_history` data sources, and, for `EDNS` and `GTM`, in the `akamai_datastream_dataset_fields` data source:
+    * `EDNS` streams take the Edge DNS zone names in the new `zones` argument.
+    * `GTM` streams take the GTM property names in the new `gtm_properties` argument.
+    * `EDGEWORKERS` streams require `contract_id` and `group_id`, and don't accept `dataset_fields`, `properties`, or `app_sec_configs`.
+    * The `akamai_datastreams` data source requires `group_id` for the `EDGEWORKERS` log type, because the API lists `EDGEWORKERS` streams only for a group.
+  * Added the `latency_profile` argument to the `akamai_datastream` resource. It selects the latency profile of a `CDN` stream, `FASTER_LATENCY` or `COMPLETENESS`, with or without `delivery_manager_support`:
+    * The API accepts it only from accounts in the latency profile program.
+    * Only the `CDN` log type supports it; the other log types reject it while planning and are otherwise unchanged.
+    * It's sent only on create, so changing it replaces the stream. Existing configurations and states need no change.
+  * Changed the provider to drop a stream that was deleted outside Terraform from the state with a warning.
+  * Added validation of `delivery_configuration.format` while planning: it must be `JSON` or `STRUCTURED`.
 
 
 
@@ -287,6 +311,10 @@
   * Fixed a `Provider produced inconsistent final plan` error in `akamai_clientlist_activation` when `comments`, `notification_recipients`, or `siebel_ticket_id` changed and `version` was unknown during planning, but resolved to its existing value during apply ([I#799](https://github.com/akamai/terraform-provider-akamai/issues/799)).
   * Added a plan-time validation for `akamai_clientlist_list.items.expiration_date`. Non-empty values must be ISO 8601 timestamps with seconds, a time zone, and at most millisecond precision.
 
+
+* DataStream
+  * Fixed the `akamai_datastream` resource rejecting `TAB` in `delivery_configuration.field_delimiter` with the `StreamConfiguration.DeliveryConfiguration.Delimiter: must be a valid value` error. The `STRUCTURED` format now accepts `SPACE` and `TAB`, with or without Delivery Manager support; other values and the `JSON` format behave as before ([I#768](https://github.com/akamai/terraform-provider-akamai/issues/768)).
+  * Fixed the validation of the `endpoint` argument of `trafficpeak_connector` in the `akamai_datastream` resource. It rejected endpoints with other query parameters than `table` and `token`, or with the parameters in another order, such as `https://<host>/ingest/event?table=<tablename>&transform=<transform>&token=<token>`, which the API accepts. The endpoint still needs the `table` and `token` parameters.
 
 
 

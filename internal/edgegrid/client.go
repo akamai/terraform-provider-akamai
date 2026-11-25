@@ -15,6 +15,7 @@ import (
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/cloudwrapper"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/cps"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/datastream"
+	datastreamv4 "github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/datastream/v4"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/dns"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/domainownership"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/eaa"
@@ -58,6 +59,7 @@ type Client interface {
 	GetCPS() cps.CPS
 
 	GetDataStream() datastream.DS
+	GetDataStreamV4() datastreamv4.DS
 
 	GetDNS() dns.DNS
 
@@ -165,6 +167,11 @@ func (c *ClientImpl) GetCPS() cps.CPS {
 // GetDataStream returns the DataStream client for managing data streams.
 func (c *ClientImpl) GetDataStream() datastream.DS {
 	return datastream.Client(c.sess)
+}
+
+// GetDataStreamV4 returns the DataStream V4 client for managing data streams.
+func (c *ClientImpl) GetDataStreamV4() datastreamv4.DS {
+	return datastreamv4.Client(c.sess)
 }
 
 // GetDNS returns the DNS client for managing DNS zones.

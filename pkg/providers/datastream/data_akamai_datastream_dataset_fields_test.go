@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/datastream"
+	v4 "github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/datastream/v4"
 	"github.com/akamai/terraform-provider-akamai/v12/internal/edgegrid"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/test"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/testutils"
@@ -171,4 +172,77 @@ func TestDataSourceDatasetFieldsRead(t *testing.T) {
 			client.DataStream.AssertExpectations(t)
 		})
 	}
+}
+
+// TestDataSourceDatasetFieldsReadV4 checks that the V4 list is the field catalog of the DataStream V4 API, which
+// includes the environment profile type and the ARL file version fields, and rejects the log types that V4 doesn't serve.
+func TestDataSourceDatasetFieldsReadV4(t *testing.T) {
+	t.Parallel()
+
+	t.Run("field catalog of the V4 API", func(t *testing.T) {
+		t.Parallel()
+		testClient := edgegrid.NewTestClient()
+		testClient.DataStreamV4.On("ListFields", testutils.MockContext, v4.ListFieldsRequest{StreamType: v4.StreamTypeCDN, ProductID: "PROD_1"}).
+			Return(&v4.ListFieldsResponse{Fields: []v4.Field{
+				{ID: 2119, Name: new("Environment Profile Type"), JSONKey: new("environmentProfileType"), Group: new("Log information"), Description: new("The profile type of the environment.")},
+				{ID: 2120, Name: new("ARL File Version"), JSONKey: new("arlFileVersion"), Group: new("Log information"), Type: new("WebSocket")},
+			}}, nil).Times(3)
+
+		resource.UnitTest(t, resource.TestCase{
+			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(testClient, newSubproviderWithConfig(testSubproviderConfig())),
+			Steps: []resource.TestStep{{
+				Config: testutils.LoadFixtureString(t, "testdata/TestDataSourceDatasetFieldsRead/list_dataset_fields_v4.tf"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("data.akamai_datastream_dataset_fields.test", "dataset_fields.#", "2"),
+					resource.TestCheckResourceAttr("data.akamai_datastream_dataset_fields.test", "dataset_fields.0.dataset_field_id", "2119"),
+					resource.TestCheckResourceAttr("data.akamai_datastream_dataset_fields.test", "dataset_fields.0.dataset_field_name", "Environment Profile Type"),
+					resource.TestCheckResourceAttr("data.akamai_datastream_dataset_fields.test", "dataset_fields.0.dataset_field_json_key", "environmentProfileType"),
+					resource.TestCheckResourceAttr("data.akamai_datastream_dataset_fields.test", "dataset_fields.0.dataset_field_group", "Log information"),
+					resource.TestCheckResourceAttr("data.akamai_datastream_dataset_fields.test", "dataset_fields.0.dataset_field_description", "The profile type of the environment."),
+					resource.TestCheckResourceAttr("data.akamai_datastream_dataset_fields.test", "dataset_fields.1.dataset_field_id", "2120"),
+					resource.TestCheckResourceAttr("data.akamai_datastream_dataset_fields.test", "dataset_fields.1.dataset_field_json_key", "arlFileVersion"),
+					resource.TestCheckResourceAttr("data.akamai_datastream_dataset_fields.test", "dataset_fields.1.dataset_field_description", ""),
+					resource.TestCheckResourceAttr("data.akamai_datastream_dataset_fields.test", "dataset_fields.0.dataset_field_type", ""),
+					resource.TestCheckResourceAttr("data.akamai_datastream_dataset_fields.test", "dataset_fields.1.dataset_field_type", "WebSocket"),
+				),
+			}},
+		})
+
+		testClient.DataStream.AssertExpectations(t)
+		testClient.DataStreamV4.AssertExpectations(t)
+	})
+
+	t.Run("log type other than CDN is rejected", func(t *testing.T) {
+		t.Parallel()
+		testClient := edgegrid.NewTestClient()
+
+		resource.UnitTest(t, resource.TestCase{
+			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(testClient, newSubproviderWithConfig(testSubproviderConfig())),
+			Steps: []resource.TestStep{{
+				Config:      testutils.LoadFixtureString(t, "testdata/TestDataSourceDatasetFieldsRead/list_dataset_fields_v4_answerx.tf"),
+				ExpectError: regexp.MustCompile(regexp.QuoteMeta("log_type \"ANSWERX\" isn't supported with `delivery_manager_support = true`")),
+			}},
+		})
+
+		testClient.DataStream.AssertExpectations(t)
+		testClient.DataStreamV4.AssertExpectations(t)
+	})
+
+	t.Run("V4 API error", func(t *testing.T) {
+		t.Parallel()
+		testClient := edgegrid.NewTestClient()
+		testClient.DataStreamV4.On("ListFields", testutils.MockContext, v4.ListFieldsRequest{StreamType: v4.StreamTypeCDN, ProductID: "PROD_1"}).
+			Return((*v4.ListFieldsResponse)(nil), &v4.Error{Type: "service-unavailable", Status: 503, Title: "Service Unavailable"}).Once()
+
+		resource.UnitTest(t, resource.TestCase{
+			ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(testClient, newSubproviderWithConfig(testSubproviderConfig())),
+			Steps: []resource.TestStep{{
+				Config:      testutils.LoadFixtureString(t, "testdata/TestDataSourceDatasetFieldsRead/list_dataset_fields_v4.tf"),
+				ExpectError: regexp.MustCompile(`Service Unavailable`),
+			}},
+		})
+
+		testClient.DataStream.AssertExpectations(t)
+		testClient.DataStreamV4.AssertExpectations(t)
+	})
 }

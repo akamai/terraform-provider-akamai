@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/datastream"
+	v4 "github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/datastream/v4"
 	"github.com/akamai/terraform-provider-akamai/v12/internal/edgegrid"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/ptr"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/test"
@@ -673,4 +674,234 @@ func TestCreateStreamsAttrs_alwaysEmitsContractAndGroupIDKeys(t *testing.T) {
 	assert.True(t, hasContractID, "contract_id key must always be present in datasource attrs")
 	assert.Equal(t, 0, streamAttr["group_id"])
 	assert.Equal(t, "", streamAttr["contract_id"])
+}
+
+// TestDataDatastreamsV4 checks that the V4 list returns both the properties and the environments of the streams,
+// including the streams that have only environments, and follows the cursor of the API.
+func TestDataDatastreamsV4(t *testing.T) {
+	t.Parallel()
+
+	testClient := edgegrid.NewTestClient()
+	nextCursor := "cursor-2"
+	testClient.DataStreamV4.On("ListStreams", testutils.MockContext, v4.ListStreamsRequest{Limit: 100, StreamType: v4.StreamTypeCDN}).
+		Return(&v4.ListStreamsResponse{
+			Streams: []v4.Stream{{
+				ID:            1,
+				Name:          "mixed",
+				StreamType:    "cdn",
+				Status:        new("active"),
+				LatestVersion: new(int64(3)),
+				Objects: []v4.StreamObjectDetails{
+					{ObjectType: new("Property"), PropertyID: new(int64(10)), Name: new("prop.example.com"), IntegrationType: new("DS_MANAGED")},
+					{ObjectType: new("Environment"), EnvironmentID: new(int64(20)), Name: new("env-one"), WorkspaceID: new(int64(30)), WorkspaceName: new("workspace-one"), HostnameList: []string{"two.example.test", "one.example.test"}, IntegrationType: new("DS_MANAGED")},
+				},
+			}},
+			Pagination: &v4.Pagination{NextCursor: &nextCursor},
+		}, nil).Times(3)
+	testClient.DataStreamV4.On("ListStreams", testutils.MockContext, v4.ListStreamsRequest{Limit: 100, StreamType: v4.StreamTypeCDN, Cursor: nextCursor}).
+		Return(&v4.ListStreamsResponse{
+			Streams: []v4.Stream{{
+				ID:            2,
+				Name:          "environment-only",
+				StreamType:    "cdn",
+				Status:        new("inactive"),
+				LatestVersion: new(int64(1)),
+				Objects: []v4.StreamObjectDetails{
+					{ObjectType: new("Environment"), EnvironmentID: new(int64(21)), Name: new("env-two")},
+				},
+			}},
+			Pagination: &v4.Pagination{},
+		}, nil).Times(3)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(testClient, newSubproviderWithConfig(testSubproviderConfig())),
+		Steps: []resource.TestStep{{
+			Config: testutils.LoadFixtureString(t, "testdata/TestDataDatastreams/list_streams_v4.tf"),
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("data.akamai_datastreams.test", "streams_details.#", "2"),
+				// streams_details is a set, so each element is matched by its attributes and not by its position.
+				resource.TestCheckTypeSetElemNestedAttrs("data.akamai_datastreams.test", "streams_details.*", map[string]string{
+					"stream_id":                       "1",
+					"stream_name":                     "mixed",
+					"stream_status":                   string(datastream.StreamStatusActivated),
+					"latest_version":                  "3",
+					"properties.#":                    "1",
+					"properties.0.property_id":        "10",
+					"properties.0.property_name":      "prop.example.com",
+					"properties.0.integration_type":   "DS_MANAGED",
+					"environments.#":                  "1",
+					"environments.0.environment_id":   "20",
+					"environments.0.environment_name": "env-one",
+					"environments.0.workspace_id":     "30",
+					"environments.0.workspace_name":   "workspace-one",
+					"environments.0.integration_type": "DS_MANAGED",
+					"environments.0.hostname_list.#":  "2",
+					"environments.0.hostname_list.0":  "one.example.test",
+					"environments.0.hostname_list.1":  "two.example.test",
+				}),
+				resource.TestCheckTypeSetElemNestedAttrs("data.akamai_datastreams.test", "streams_details.*", map[string]string{
+					"stream_id":                       "2",
+					"stream_name":                     "environment-only",
+					"stream_status":                   string(datastream.StreamStatusInactive),
+					"latest_version":                  "1",
+					"properties.#":                    "0",
+					"environments.#":                  "1",
+					"environments.0.environment_id":   "21",
+					"environments.0.environment_name": "env-two",
+					"environments.0.hostname_list.#":  "0",
+				}),
+			),
+		}},
+	})
+
+	testClient.DataStreamV4.AssertExpectations(t)
+}
+
+// TestDataDatastreamsV4Validation checks that the V4 list rejects the arguments that it doesn't support, without an
+// API call.
+func TestDataDatastreamsV4Validation(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		fixture string
+		err     string
+	}{
+		"group_id": {
+			fixture: "testdata/TestDataDatastreams/list_streams_v4_group_id.tf",
+			err:     "`group_id` isn't supported with `delivery_manager_support = true`",
+		},
+		"log type other than CDN": {
+			fixture: "testdata/TestDataDatastreams/list_streams_v4_edgeworkers.tf",
+			err:     "log_type \"EDGEWORKERS\" isn't supported with `delivery_manager_support = true`",
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			testClient := edgegrid.NewTestClient()
+
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(testClient, newSubproviderWithConfig(testSubproviderConfig())),
+				Steps: []resource.TestStep{{
+					Config:      testutils.LoadFixtureString(t, tc.fixture),
+					ExpectError: regexp.MustCompile(regexp.QuoteMeta(tc.err)),
+				}},
+			})
+
+			testClient.DataStreamV4.AssertExpectations(t)
+		})
+	}
+}
+
+// TestDataDatastreamsV4RepeatedCursor checks that the V4 list stops when the API keeps returning the same cursor.
+func TestDataDatastreamsV4RepeatedCursor(t *testing.T) {
+	t.Parallel()
+
+	testClient := edgegrid.NewTestClient()
+	cursor := "cursor-1"
+	testClient.DataStreamV4.On("ListStreams", testutils.MockContext, v4.ListStreamsRequest{Limit: 100, StreamType: v4.StreamTypeCDN}).
+		Return(&v4.ListStreamsResponse{Pagination: &v4.Pagination{NextCursor: &cursor}}, nil).Once()
+	testClient.DataStreamV4.On("ListStreams", testutils.MockContext, v4.ListStreamsRequest{Limit: 100, StreamType: v4.StreamTypeCDN, Cursor: cursor}).
+		Return(&v4.ListStreamsResponse{Pagination: &v4.Pagination{NextCursor: &cursor}}, nil).Once()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(testClient, newSubproviderWithConfig(testSubproviderConfig())),
+		Steps: []resource.TestStep{{
+			Config:      testutils.LoadFixtureString(t, "testdata/TestDataDatastreams/list_streams_v4.tf"),
+			ExpectError: regexp.MustCompile(`pagination returned a non-advancing cursor "cursor-1"`),
+		}},
+	})
+
+	testClient.DataStreamV4.AssertExpectations(t)
+}
+
+// TestDataDatastreamsV4CyclingCursors checks that the V4 list stops when the API cycles through several cursors.
+func TestDataDatastreamsV4CyclingCursors(t *testing.T) {
+	t.Parallel()
+
+	testClient := edgegrid.NewTestClient()
+	first, second := "cursor-1", "cursor-2"
+	testClient.DataStreamV4.On("ListStreams", testutils.MockContext, v4.ListStreamsRequest{Limit: 100, StreamType: v4.StreamTypeCDN}).
+		Return(&v4.ListStreamsResponse{Pagination: &v4.Pagination{NextCursor: &first}}, nil).Once()
+	testClient.DataStreamV4.On("ListStreams", testutils.MockContext, v4.ListStreamsRequest{Limit: 100, StreamType: v4.StreamTypeCDN, Cursor: first}).
+		Return(&v4.ListStreamsResponse{Pagination: &v4.Pagination{NextCursor: &second}}, nil).Once()
+	testClient.DataStreamV4.On("ListStreams", testutils.MockContext, v4.ListStreamsRequest{Limit: 100, StreamType: v4.StreamTypeCDN, Cursor: second}).
+		Return(&v4.ListStreamsResponse{Pagination: &v4.Pagination{NextCursor: &first}}, nil).Once()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(testClient, newSubproviderWithConfig(testSubproviderConfig())),
+		Steps: []resource.TestStep{{
+			Config:      testutils.LoadFixtureString(t, "testdata/TestDataDatastreams/list_streams_v4.tf"),
+			ExpectError: regexp.MustCompile(`pagination returned a non-advancing cursor "cursor-1"`),
+		}},
+	})
+
+	testClient.DataStreamV4.AssertExpectations(t)
+}
+
+func TestCreateV4StreamsAttrsRejectsMalformedObjects(t *testing.T) {
+	t.Parallel()
+
+	attrs, err := createV4StreamsAttrs([]v4.Stream{{ID: 7, Objects: []v4.StreamObjectDetails{{Name: stringPtr("no ids")}}}})
+	require.Error(t, err)
+	assert.Nil(t, attrs)
+	assert.ErrorContains(t, err, "stream 7")
+}
+
+func TestCreateV4StreamsAttrsSortsAssociationsByID(t *testing.T) {
+	t.Parallel()
+
+	attrs, err := createV4StreamsAttrs([]v4.Stream{{ID: 7, Objects: []v4.StreamObjectDetails{
+		{PropertyID: new(int64(30))},
+		{EnvironmentID: new(int64(2))},
+		{PropertyID: new(int64(10))},
+		{EnvironmentID: new(int64(1))},
+	}}})
+	require.NoError(t, err)
+	require.Len(t, attrs, 1)
+	stream := attrs[0].(map[string]any)
+	idsOf := func(key, idKey string) []int {
+		var ids []int
+		for _, item := range stream[key].([]any) {
+			ids = append(ids, item.(map[string]any)[idKey].(int))
+		}
+		return ids
+	}
+	assert.Equal(t, []int{10, 30}, idsOf("properties", "property_id"))
+	assert.Equal(t, []int{1, 2}, idsOf("environments", "environment_id"))
+}
+
+// TestCreateV4StreamsAttrsSortsHostnames checks that the hostnames of an environment are sorted, without changing the
+// list of the API response.
+func TestCreateV4StreamsAttrsSortsHostnames(t *testing.T) {
+	t.Parallel()
+
+	hostnames := []string{"b.example.test", "c.example.test", "a.example.test"}
+	attrs, err := createV4StreamsAttrs([]v4.Stream{{ID: 7, Objects: []v4.StreamObjectDetails{
+		{EnvironmentID: new(int64(1)), HostnameList: hostnames},
+		{EnvironmentID: new(int64(2))},
+	}}})
+	require.NoError(t, err)
+	environments := attrs[0].(map[string]any)["environments"].([]any)
+	assert.Equal(t, []string{"a.example.test", "b.example.test", "c.example.test"}, environments[0].(map[string]any)["hostname_list"])
+	assert.Empty(t, environments[1].(map[string]any)["hostname_list"])
+	assert.Equal(t, []string{"b.example.test", "c.example.test", "a.example.test"}, hostnames, "the API response must not be reordered")
+}
+
+// TestCreateZonesAttrsSortsZones checks that the zones of an EDNS stream are sorted by name and ID, without changing the
+// list of the API response.
+func TestCreateZonesAttrsSortsZones(t *testing.T) {
+	t.Parallel()
+
+	zones := []datastream.Zone{{ZoneID: 3, ZoneName: "b.example.test"}, {ZoneID: 2, ZoneName: "a.example.test"}, {ZoneID: 1, ZoneName: "a.example.test"}}
+	attrs := createZonesAttrs(zones)
+	var got []string
+	for _, attr := range attrs {
+		zone := attr.(map[string]any)
+		got = append(got, fmt.Sprintf("%s/%d", zone["zone_name"], zone["zone_id"]))
+	}
+	assert.Equal(t, []string{"a.example.test/1", "a.example.test/2", "b.example.test/3"}, got)
+	assert.Equal(t, int64(3), zones[0].ZoneID, "the API response must not be reordered")
+	assert.Empty(t, createZonesAttrs(nil))
 }

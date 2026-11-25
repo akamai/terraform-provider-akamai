@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/datastream"
+	v4 "github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/datastream/v4"
 	akalog "github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/log"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/session"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/collections"
@@ -101,28 +103,50 @@ func resourceDatastream(config datastreamResourceConfig) *schema.Resource {
 			Default: &DatastreamResourceTimeout,
 		},
 		CustomizeDiff: customdiff.All(
+			validateLatencyProfileLogType,
 			validateConfig,
 			validateContractAndGroupIDsByLogType,
+			validateNoScopeWithDeliveryManagerSupport,
+			validateObjectLimit,
 			enforceComputedFieldsChange,
 		),
 		Schema: datastreamResourceSchema,
 		Importer: &schema.ResourceImporter{
-			StateContext: schema.ImportStatePassthroughContext,
+			StateContext: importStream,
 		},
 	}
 }
 
 var datastreamResourceSchema = map[string]*schema.Schema{
+	// Delivery Manager support is in Beta: the DataStream V4 API that serves it isn't Globally Available yet, so the
+	// attribute may change before it is.
+	"delivery_manager_support": {
+		Type:     schema.TypeBool,
+		Optional: true,
+		Default:  false,
+		Description: "Enables Delivery Manager support (Beta): the stream can monitor Delivery Manager environments " +
+			"with `environments`, alongside or instead of properties, and use the newest data set fields. " +
+			"Only the `CDN` log type supports it. Changing the value doesn't update the stream; " +
+			"the next operations use the API that serves the selected mode.",
+	},
 	"log_type": {
-		Type:        schema.TypeString,
-		ForceNew:    true,
-		Optional:    true,
-		Default:     string(datastream.LogTypeCDN),
-		Description: "Type of logs for the stream",
+		Type:     schema.TypeString,
+		ForceNew: true,
+		Optional: true,
+		Default:  string(datastream.LogTypeCDN),
+		// The validation ignores the case and the API returns the log type in upper case, so a value in another case
+		// would otherwise plan a replacement of the stream on every run.
+		DiffSuppressFunc: func(_, oldValue, newValue string, _ *schema.ResourceData) bool {
+			return strings.EqualFold(oldValue, newValue)
+		},
+		Description: "Type of logs for the stream: `CDN` (default), `APPSEC`, `ANSWERX`, `EDGEWORKERS`, `EDNS`, or `GTM`.",
 		ValidateDiagFunc: validation.ToDiagFunc(validation.StringInSlice([]string{
 			string(datastream.LogTypeCDN),
 			string(datastream.LogTypeAppSec),
 			string(datastream.LogTypeAnswerX),
+			string(datastream.LogTypeEdgeWorkers),
+			string(datastream.LogTypeEDNS),
+			string(datastream.LogTypeGTM),
 		}, true)),
 	},
 	"active": {
@@ -134,6 +158,18 @@ var datastreamResourceSchema = map[string]*schema.Schema{
 		Type:        schema.TypeBool,
 		Optional:    true,
 		Description: "Identifies if stream needs to collect midgress data",
+	},
+	"latency_profile": {
+		Type:     schema.TypeString,
+		Optional: true,
+		Computed: true,
+		// The API can't change the latency profile of an existing stream.
+		ForceNew:         true,
+		DiffSuppressFunc: suppressLatencyProfileDiff,
+		ValidateDiagFunc: validation.ToDiagFunc(validation.StringInSlice([]string{latencyProfileFasterLatency, latencyProfileCompleteness}, true)),
+		Description: "The latency profile of a `CDN` stream: `FASTER_LATENCY` delivers logs faster, and `COMPLETENESS` " +
+			"waits for more complete logs. The account must be in the latency profile program. When omitted, the API " +
+			"selects the default profile of the account. Changing it replaces the stream.",
 	},
 	"sampling_percentage": {
 		Type:         schema.TypeInt,
@@ -181,6 +217,22 @@ var datastreamResourceSchema = map[string]*schema.Schema{
 		},
 		Description: "A list of data set fields selected from the associated template that the stream monitors in logs. The order of the identifiers define how the value for these fields appear in the log lines",
 	},
+	// WebSocket data set fields are part of Delivery Manager support, which is in Beta: they reach GA together with the
+	// DataStream V4 API, whose GA date isn't announced yet, so the attribute may change before then. It is a list, not
+	// a set, like `dataset_fields`, because the order of the fields determines the columns of a STRUCTURED stream.
+	"websocket_dataset_fields": {
+		Type:             schema.TypeList,
+		Optional:         true,
+		DiffSuppressFunc: isWebSocketFieldsOrderDifferent,
+		Elem: &schema.Schema{
+			Type:         schema.TypeInt,
+			ValidateFunc: validation.IntAtLeast(1),
+		},
+		Description: "(Beta) A list of WebSocket data set fields that the stream monitors in WebSocket logs. " +
+			"Requires `delivery_manager_support = true` and the `CDN` log type. " +
+			"Use the fields whose `dataset_field_type` is `WebSocket` in the `akamai_datastream_dataset_fields` data source. " +
+			"A field that general and WebSocket logs share can be listed both here and in `dataset_fields`.",
+	},
 	"notification_emails": {
 		Type:     schema.TypeList,
 		Optional: true,
@@ -226,6 +278,35 @@ var datastreamResourceSchema = map[string]*schema.Schema{
 			DiffSuppressFunc: tf.FieldPrefixSuppress("prp_"),
 		},
 		Description: "Identifies the properties monitored in the stream",
+	},
+	"environments": {
+		Type:     schema.TypeSet,
+		Optional: true,
+		Elem: &schema.Schema{
+			Type:         schema.TypeInt,
+			ValidateFunc: validation.IntAtLeast(1),
+		},
+		Description: "Identifies the Delivery Manager environments monitored in the stream. " +
+			"Requires `delivery_manager_support = true` and the `CDN` log type. " +
+			"A `CDN` stream needs at least one property or environment, and a stream can have both.",
+	},
+	"zones": {
+		Type:     schema.TypeSet,
+		Optional: true,
+		Elem: &schema.Schema{
+			Type:         schema.TypeString,
+			ValidateFunc: validation.StringIsNotWhiteSpace,
+		},
+		Description: "Names of the Edge DNS zones monitored in an EDNS stream. Required only for `EDNS` and not allowed for other log types.",
+	},
+	"gtm_properties": {
+		Type:     schema.TypeSet,
+		Optional: true,
+		Elem: &schema.Schema{
+			Type:         schema.TypeString,
+			ValidateFunc: validation.StringIsNotWhiteSpace,
+		},
+		Description: "Names of the GTM properties monitored in a GTM stream. Required only for `GTM` and not allowed for other log types. Use names, not property IDs.",
 	},
 	"app_sec_configs": {
 		Type:     schema.TypeList,
@@ -755,41 +836,8 @@ var datastreamResourceSchema = map[string]*schema.Schema{
 		Type:     schema.TypeSet,
 		MaxItems: 1,
 		Optional: true,
-		Elem: &schema.Resource{
-			Schema: map[string]*schema.Schema{
-				"display_name": {
-					Type:        schema.TypeString,
-					Required:    true,
-					Description: "The name of the connector.",
-				},
-				"endpoint": {
-					Type:        schema.TypeString,
-					Required:    true,
-					Description: "A New Relic endpoint URL you want to send your logs to. The endpoint URL should follow the https://<newrelic.com>/log/v1/ format format. See Introduction to the Log API https://docs.newrelic.com/docs/logs/log-api/introduction-log-api/ if you want to retrieve your New Relic endpoint URL.",
-				},
-				"auth_token": {
-					Type:        schema.TypeString,
-					Required:    true,
-					Sensitive:   true,
-					Description: "Your Log API token for your account in New Relic.",
-				},
-				"content_type": {
-					Type:        schema.TypeString,
-					Optional:    true,
-					Description: "The type of the resource passed in the request's custom header. For details, see Additional options in the DataStream user guide.",
-				},
-				"custom_header_name": {
-					Type:        schema.TypeString,
-					Optional:    true,
-					Description: "A human-readable name for the request's custom header, containing only alphanumeric, dash, and underscore characters. For details, see Additional options in the DataStream user guide.",
-				},
-				"custom_header_value": {
-					Type:        schema.TypeString,
-					Optional:    true,
-					Description: "The custom header's contents passed with the request that contains information about the client connection. For details, see Additional options in the DataStream user guide.",
-				},
-			},
-		},
+		Set:      newRelicConnectorHash,
+		Elem:     newRelicConnectorResource,
 	},
 	"elasticsearch_connector": {
 		Type:     schema.TypeSet,
@@ -984,13 +1032,10 @@ var datastreamResourceSchema = map[string]*schema.Schema{
 					Description: "Enter the password you set in your TrafficPeak endpoint for authentication.",
 				},
 				"endpoint": {
-					Type:        schema.TypeString,
-					Required:    true,
-					Description: "Enter the Hydrolix endpoint URL in the https://<host>/ingest/event?table=<tablename>&token=<token> format, where the token is the HTTP streaming ingest token, and the tablename is the Hydrolix data set table name.",
-					ValidateDiagFunc: validation.ToDiagFunc(validation.StringMatch(
-						regexp.MustCompile(`^https://[^/]+/ingest/event\?table=[^&]+&token=.+$`),
-						"endpoint must be in the format https://<host>/ingest/event?table=<tablename>&token=<token>",
-					)),
+					Type:             schema.TypeString,
+					Required:         true,
+					Description:      "Enter the Hydrolix endpoint URL in the https://<host>/ingest/event?table=<tablename>&token=<token> format, where the token is the HTTP streaming ingest token, and the tablename is the Hydrolix data set table name.",
+					ValidateDiagFunc: validation.ToDiagFunc(validateTrafficPeakEndpoint),
 				},
 				"user_name": {
 					Type:        schema.TypeString,
@@ -1052,12 +1097,16 @@ var configResource = &schema.Resource{
 		"field_delimiter": {
 			Type:        schema.TypeString,
 			Optional:    true,
-			Description: "A delimiter that you use to separate data set fields in log lines",
+			Description: "The delimiter that separates the data set fields in log lines, by name: `SPACE` or `TAB`. Required for the `STRUCTURED` format; leave it unset for the `JSON` format.",
 		},
 		"format": {
-			Type:        schema.TypeString,
-			Required:    true,
-			Description: "The format in which logs will be received",
+			Type:     schema.TypeString,
+			Required: true,
+			ValidateDiagFunc: validation.ToDiagFunc(validation.StringInSlice([]string{
+				string(datastream.FormatTypeStructured),
+				string(datastream.FormatTypeJson),
+			}, false)),
+			Description: "The format in which logs will be received: `STRUCTURED` or `JSON`.",
 		},
 		"frequency": {
 			Type:     schema.TypeSet,
@@ -1098,6 +1147,8 @@ type logTypeFieldRequirement struct {
 	required bool
 	// forbidden indicates whether the field must not be provided (mutually exclusive with required)
 	forbidden bool
+	// requiredUnlessPresent names a field that satisfies the requirement instead, so that one of the two is enough.
+	requiredUnlessPresent string
 }
 
 // logTypeConfig encapsulates the validation and processing rules for a specific log type.
@@ -1118,9 +1169,11 @@ var logTypeConfigs = map[datastream.LogType]*logTypeConfig{
 		logType: datastream.LogTypeCDN,
 		requirements: []logTypeFieldRequirement{
 			{fieldName: "dataset_fields", required: true},
-			{fieldName: "properties", required: true},
+			{fieldName: "properties", required: true, requiredUnlessPresent: "environments"},
 			{fieldName: "app_sec_configs", forbidden: true},
 			{fieldName: "service_ids", forbidden: true},
+			{fieldName: "zones", forbidden: true},
+			{fieldName: "gtm_properties", forbidden: true},
 		},
 	},
 	datastream.LogTypeAppSec: {
@@ -1128,8 +1181,12 @@ var logTypeConfigs = map[datastream.LogType]*logTypeConfig{
 		requirements: []logTypeFieldRequirement{
 			{fieldName: "dataset_fields", forbidden: true},
 			{fieldName: "properties", forbidden: true},
+			{fieldName: "environments", forbidden: true},
+			{fieldName: "websocket_dataset_fields", forbidden: true},
 			{fieldName: "app_sec_configs", required: true},
 			{fieldName: "service_ids", forbidden: true},
+			{fieldName: "zones", forbidden: true},
+			{fieldName: "gtm_properties", forbidden: true},
 		},
 	},
 	datastream.LogTypeAnswerX: {
@@ -1137,8 +1194,52 @@ var logTypeConfigs = map[datastream.LogType]*logTypeConfig{
 		requirements: []logTypeFieldRequirement{
 			{fieldName: "dataset_fields", required: true},
 			{fieldName: "properties", forbidden: true},
+			{fieldName: "environments", forbidden: true},
+			{fieldName: "websocket_dataset_fields", forbidden: true},
 			{fieldName: "app_sec_configs", forbidden: true},
 			{fieldName: "service_ids", required: true},
+			{fieldName: "zones", forbidden: true},
+			{fieldName: "gtm_properties", forbidden: true},
+		},
+	},
+	// EdgeWorkers streams always deliver all data set fields, which the API selects itself.
+	datastream.LogTypeEdgeWorkers: {
+		logType: datastream.LogTypeEdgeWorkers,
+		requirements: []logTypeFieldRequirement{
+			{fieldName: "dataset_fields", forbidden: true},
+			{fieldName: "properties", forbidden: true},
+			{fieldName: "environments", forbidden: true},
+			{fieldName: "websocket_dataset_fields", forbidden: true},
+			{fieldName: "app_sec_configs", forbidden: true},
+			{fieldName: "service_ids", forbidden: true},
+			{fieldName: "zones", forbidden: true},
+			{fieldName: "gtm_properties", forbidden: true},
+		},
+	},
+	datastream.LogTypeEDNS: {
+		logType: datastream.LogTypeEDNS,
+		requirements: []logTypeFieldRequirement{
+			{fieldName: "dataset_fields", required: true},
+			{fieldName: "zones", required: true},
+			{fieldName: "gtm_properties", forbidden: true},
+			{fieldName: "properties", forbidden: true},
+			{fieldName: "environments", forbidden: true},
+			{fieldName: "websocket_dataset_fields", forbidden: true},
+			{fieldName: "app_sec_configs", forbidden: true},
+			{fieldName: "service_ids", forbidden: true},
+		},
+	},
+	datastream.LogTypeGTM: {
+		logType: datastream.LogTypeGTM,
+		requirements: []logTypeFieldRequirement{
+			{fieldName: "dataset_fields", required: true},
+			{fieldName: "gtm_properties", required: true},
+			{fieldName: "zones", forbidden: true},
+			{fieldName: "properties", forbidden: true},
+			{fieldName: "environments", forbidden: true},
+			{fieldName: "websocket_dataset_fields", forbidden: true},
+			{fieldName: "app_sec_configs", forbidden: true},
+			{fieldName: "service_ids", forbidden: true},
 		},
 	},
 }
@@ -1176,7 +1277,11 @@ func validateStreamTypeConfig(logType datastream.LogType, fields map[string]any)
 		}
 
 		if req.required && (fieldLen == 0) {
-			return fmt.Errorf("`%s` are required for log_type %q", req.fieldName, logType)
+			if alternativeLen, _ := collectionLen(fields[req.requiredUnlessPresent]); req.requiredUnlessPresent != "" && alternativeLen > 0 {
+				continue
+			}
+			enabled, _ := fields["delivery_manager_support"].(bool)
+			return requiredFieldError(req, logType, enabled)
 		}
 
 		if req.forbidden && (fieldLen > 0) {
@@ -1191,27 +1296,37 @@ func validateStreamTypeConfig(logType datastream.LogType, fields map[string]any)
 type streamTypeConfig struct {
 	DatasetFields     []datastream.DatasetFieldID
 	Properties        []datastream.PropertyID
+	EnvironmentIDs    []int64
+	WebSocketFieldIDs []int64
 	AppSecConfigs     []datastream.AppSecConfigID
 	AnswerXServiceIDs []datastream.AnswerXServiceID
+	Zones             []datastream.ZoneName
+	GTMProperties     []datastream.PropertyName
 }
 
 // Helper function for validating the stream type specific configuration based on the log type and returning the extracted configuration values.
 func getStreamTypeConfig(d *schema.ResourceData, logType datastream.LogType) (*streamTypeConfig, error) {
 	result := &streamTypeConfig{}
-	var datasetFieldsIDs []datastream.DatasetFieldID
-	var propertyIDs []datastream.PropertyID
-	var appSecConfigIDs []datastream.AppSecConfigID
-	var answerXServiceIDs []datastream.AnswerXServiceID
 
 	datasetFieldsIDsList, err := tf.GetListValue("dataset_fields", d)
 	if err != nil && !errors.Is(err, tf.ErrNotFound) {
 		return nil, err
 	}
-	datasetFieldsIDs = DatasetFieldListToDatasetFields(datasetFieldsIDsList)
+	result.DatasetFields = DatasetFieldListToDatasetFields(datasetFieldsIDsList)
+
+	webSocketFieldsList, err := tf.GetListValue("websocket_dataset_fields", d)
+	if err != nil && !errors.Is(err, tf.ErrNotFound) {
+		return nil, err
+	}
 
 	propertyIDsList, propertyIDsErr := tf.GetListValue("properties", d)
 	if propertyIDsErr != nil && !errors.Is(propertyIDsErr, tf.ErrNotFound) {
 		return nil, propertyIDsErr
+	}
+
+	environmentsSet, environmentsErr := tf.GetSetValue("environments", d)
+	if environmentsErr != nil && !errors.Is(environmentsErr, tf.ErrNotFound) {
+		return nil, environmentsErr
 	}
 
 	appSecConfigsList, appSecConfigsErr := tf.GetListValue("app_sec_configs", d)
@@ -1223,13 +1338,26 @@ func getStreamTypeConfig(d *schema.ResourceData, logType datastream.LogType) (*s
 	if answerXServiceIDsErr != nil && !errors.Is(answerXServiceIDsErr, tf.ErrNotFound) {
 		return nil, answerXServiceIDsErr
 	}
+	zones, err := tf.GetSetValue("zones", d)
+	if err != nil && !errors.Is(err, tf.ErrNotFound) {
+		return nil, err
+	}
+	gtmProperties, err := tf.GetSetValue("gtm_properties", d)
+	if err != nil && !errors.Is(err, tf.ErrNotFound) {
+		return nil, err
+	}
 
 	// Build field map for validation
 	validationFields := map[string]any{
-		"dataset_fields":  datasetFieldsIDsList,
-		"properties":      propertyIDsList,
-		"app_sec_configs": appSecConfigsList,
-		"service_ids":     answerXServiceIDsSet,
+		"dataset_fields":           datasetFieldsIDsList,
+		"properties":               propertyIDsList,
+		"environments":             environmentsSet,
+		"websocket_dataset_fields": webSocketFieldsList,
+		"delivery_manager_support": deliveryManagerSupport(d),
+		"app_sec_configs":          appSecConfigsList,
+		"service_ids":              answerXServiceIDsSet,
+		"zones":                    zones,
+		"gtm_properties":           gtmProperties,
 	}
 
 	// Validate configuration against log type requirements
@@ -1240,28 +1368,36 @@ func getStreamTypeConfig(d *schema.ResourceData, logType datastream.LogType) (*s
 	// Process fields based on log type
 	switch logType {
 	case datastream.LogTypeCDN:
-		propertyIDs, err = GetPropertiesList(propertyIDsList)
+		result.Properties, err = GetPropertiesList(propertyIDsList)
 		if err != nil {
 			return nil, err
 		}
+		result.EnvironmentIDs = environmentIDsFromSet(environmentsSet)
+		result.WebSocketFieldIDs = tf.ConvertListOfIntToInt64(webSocketFieldsList)
 	case datastream.LogTypeAppSec:
-		appSecConfigIDs, err = GetAppSecConfigIDs(appSecConfigsList)
+		result.AppSecConfigs, err = GetAppSecConfigIDs(appSecConfigsList)
 		if err != nil {
 			return nil, err
 		}
 	case datastream.LogTypeAnswerX:
-		answerXServiceIDs, err = GetAnswerXServiceIDsFromSet(answerXServiceIDsSet)
+		result.AnswerXServiceIDs, err = GetAnswerXServiceIDsFromSet(answerXServiceIDsSet)
 		if err != nil {
 			return nil, err
+		}
+	case datastream.LogTypeEdgeWorkers:
+		// EdgeWorkers streams have no log-type-specific fields.
+	case datastream.LogTypeEDNS:
+		for _, name := range zones.List() {
+			result.Zones = append(result.Zones, datastream.ZoneName{ZoneName: name.(string)})
+		}
+	case datastream.LogTypeGTM:
+		for _, name := range gtmProperties.List() {
+			result.GTMProperties = append(result.GTMProperties, datastream.PropertyName{PropertyName: name.(string)})
 		}
 	default:
 		return nil, fmt.Errorf("unsupported log_type %q", logType)
 	}
 
-	result.DatasetFields = datasetFieldsIDs
-	result.Properties = propertyIDs
-	result.AppSecConfigs = appSecConfigIDs
-	result.AnswerXServiceIDs = answerXServiceIDs
 	return result, nil
 }
 
@@ -1275,7 +1411,7 @@ func resourceDatastreamCreate(resourceConfig datastreamResourceConfig) schema.Cr
 			session.WithContextLog(logger),
 		)
 
-		client := meta.Client().GetDataStream()
+		client := streamClient(meta, d)
 		pollInterval := resourceConfig.pollForActivationStatusChangeInterval
 		logger.Debug("Creating stream")
 
@@ -1320,6 +1456,12 @@ func resourceDatastreamCreate(resourceConfig datastreamResourceConfig) schema.Cr
 		if err != nil {
 			return diag.FromErr(err)
 		}
+		if err := setClientEnvironments(client, streamFields.EnvironmentIDs); err != nil {
+			return diag.FromErr(err)
+		}
+		if err := setClientWebSocketFields(client, streamFields.WebSocketFieldIDs); err != nil {
+			return diag.FromErr(err)
+		}
 
 		streamName, err := tf.GetStringValue("stream_name", d)
 		if err != nil {
@@ -1350,8 +1492,15 @@ func resourceDatastreamCreate(resourceConfig datastreamResourceConfig) schema.Cr
 		if value, exists := d.GetOk("sampling_percentage"); exists {
 			samplingPercentage = value.(int)
 		}
+		// The latency profile is sent only on create: the API can't change it, and an update without it keeps it.
+		fasterLatency, completeness, err := latencyProfileForCreate(d, logType)
+		if err != nil {
+			return diag.FromErr(err)
+		}
 		req := datastream.CreateStreamRequest{
 			StreamConfiguration: datastream.StreamConfiguration{
+				EnableFasterLatency:   fasterLatency,
+				EnableCompleteness:    completeness,
 				CollectMidgress:       collectMidgress,
 				DeliveryConfiguration: *config,
 				Destination:           connectors,
@@ -1364,6 +1513,8 @@ func resourceDatastreamCreate(resourceConfig datastreamResourceConfig) schema.Cr
 				SamplingPercentage:    samplingPercentage,
 				AppSecConfigs:         streamFields.AppSecConfigs,
 				AnswerXServiceIDs:     streamFields.AnswerXServiceIDs,
+				Zones:                 streamFields.Zones,
+				GTMProperties:         streamFields.GTMProperties,
 			},
 			Activate: active,
 			LogType:  logType,
@@ -1371,6 +1522,11 @@ func resourceDatastreamCreate(resourceConfig datastreamResourceConfig) schema.Cr
 
 		res, err := client.CreateStream(ctx, req)
 		if err != nil {
+			if res != nil && res.StreamID > 0 {
+				// The stream was created but its response can't be used. Keeping the ID taints the resource, so
+				// the next apply replaces it instead of creating another stream.
+				d.SetId(strconv.FormatInt(res.StreamID, 10))
+			}
 			return diag.FromErr(err)
 		}
 
@@ -1520,7 +1676,7 @@ func stringAttrFromStateOrConfig(d *schema.ResourceData, key string) string {
 // are not sent to the API; state is aligned to schema defaults solely to avoid perpetual drift
 // from the shared delivery_configuration block. Preserve-when-API-omits runs only for file-based
 // connectors.
-func applyDeliveryConfigurationForRead(cfg *datastream.DeliveryConfiguration, d *schema.ResourceData, connectorKey string) {
+func applyDeliveryConfigurationForRead(cfg *datastream.DeliveryConfiguration, d *schema.ResourceData, connectorKey string, prefixReturned, suffixReturned bool) {
 	if cfg == nil {
 		return
 	}
@@ -1531,8 +1687,13 @@ func applyDeliveryConfigurationForRead(cfg *datastream.DeliveryConfiguration, d 
 		return
 	}
 
-	cfg.UploadFilePrefix = resolveUploadFilePrefixForRead(cfg.UploadFilePrefix, d)
-	cfg.UploadFileSuffix = resolveUploadFileSuffixForRead(cfg.UploadFileSuffix, d)
+	// The V4 API returns an explicit empty prefix or suffix of a file destination, which stays empty in the state.
+	if !prefixReturned {
+		cfg.UploadFilePrefix = resolveUploadFilePrefixForRead(cfg.UploadFilePrefix, d)
+	}
+	if !suffixReturned {
+		cfg.UploadFileSuffix = resolveUploadFileSuffixForRead(cfg.UploadFileSuffix, d)
+	}
 }
 
 // configuredUploadFilePart returns a single upload_file_prefix or upload_file_suffix
@@ -1659,10 +1820,10 @@ func validateStreamTypeConfigFromDiff(d *schema.ResourceDiff, logType datastream
 		if !exists || val == nil {
 			// Field not set in diff
 			if req.required {
-				if rawValueUnknownInDiff(d, req.fieldName) {
+				if rawValueUnknownInDiff(d, req.fieldName) || alternativeSatisfiesOrUnknown(d, req) {
 					continue
 				}
-				return fmt.Errorf("`%s` are required for log_type %q", req.fieldName, logType)
+				return requiredFieldError(req, logType, deliveryManagerSupport(d))
 			}
 			continue
 		}
@@ -1675,10 +1836,10 @@ func validateStreamTypeConfigFromDiff(d *schema.ResourceDiff, logType datastream
 		}
 
 		if req.required && fieldLen == 0 {
-			if rawValueUnknownInDiff(d, req.fieldName) {
+			if rawValueUnknownInDiff(d, req.fieldName) || alternativeSatisfiesOrUnknown(d, req) {
 				continue
 			}
-			return fmt.Errorf("`%s` are required for log_type %q", req.fieldName, logType)
+			return requiredFieldError(req, logType, deliveryManagerSupport(d))
 		}
 
 		if req.forbidden && fieldLen > 0 {
@@ -1700,6 +1861,27 @@ func collectionLen(val interface{}) (int, bool) {
 	}
 }
 
+// requiredFieldError returns the error for a missing required field. A field that another field can replace is named
+// alongside its alternative when Delivery Manager support is enabled, the only mode that allows the replacement.
+func requiredFieldError(req logTypeFieldRequirement, logType datastream.LogType, deliveryManager bool) error {
+	if req.requiredUnlessPresent != "" && deliveryManager {
+		return fmt.Errorf("at least one of `%s` or `%s` is required for log_type %q", req.fieldName, req.requiredUnlessPresent, logType)
+	}
+	return fmt.Errorf("`%s` are required for log_type %q", req.fieldName, logType)
+}
+
+// alternativeSatisfiesOrUnknown reports whether the field that can replace the required one is set, or not known yet.
+func alternativeSatisfiesOrUnknown(d *schema.ResourceDiff, req logTypeFieldRequirement) bool {
+	if req.requiredUnlessPresent == "" {
+		return false
+	}
+	if !d.NewValueKnown(req.requiredUnlessPresent) || rawValueUnknownInDiff(d, req.requiredUnlessPresent) {
+		return true
+	}
+	alternativeLen, _ := collectionLen(d.Get(req.requiredUnlessPresent))
+	return alternativeLen > 0
+}
+
 func rawValueUnknownInDiff(d *schema.ResourceDiff, key string) bool {
 	raw := d.GetRawConfig()
 	if raw.IsNull() {
@@ -1711,7 +1893,8 @@ func rawValueUnknownInDiff(d *schema.ResourceDiff, key string) bool {
 		return false
 	}
 
-	return !rawValue.IsKnown()
+	// a collection that contains an unknown element is known, but its elements aren't.
+	return !rawValue.IsWhollyKnown()
 }
 
 func normalizeContractID(contractID string) string {
@@ -1732,6 +1915,64 @@ func parseGroupIDString(groupID string) (int, error) {
 	return parsed, nil
 }
 
+// validateLogTypeDeliveryManagerSupport rejects log types that the DataStream V4 API doesn't serve at plan time, so that the error
+// doesn't appear only when the stream is created. Only CDN streams can use the V4 API. A support setting that isn't known yet
+// is checked after it is resolved.
+func validateLogTypeDeliveryManagerSupport(d *schema.ResourceDiff, logType datastream.LogType) error {
+	if !d.NewValueKnown("delivery_manager_support") {
+		return nil
+	}
+	if _, supported := v4StreamTypeFor(logType); !supported && deliveryManagerSupport(d) {
+		return logTypeNotSupportedByV4(logType)
+	}
+	return nil
+}
+
+// validateEnvironmentsSupport rejects environments for a stream without Delivery Manager support, because only the
+// DataStream V4 API, which serves it, supports them. Values that aren't known yet are checked after they are resolved.
+func validateEnvironmentsSupport(d *schema.ResourceDiff) error {
+	if !d.NewValueKnown("environments") || !d.NewValueKnown("delivery_manager_support") {
+		return nil
+	}
+	environments, ok := d.Get("environments").(*schema.Set)
+	if !ok || environments.Len() == 0 {
+		return nil
+	}
+	if !deliveryManagerSupport(d) {
+		return errors.New("`environments` requires `delivery_manager_support = true`")
+	}
+	return nil
+}
+
+// validateWebSocketFieldsSupport rejects WebSocket data set fields for a stream without Delivery Manager support,
+// because only the DataStream V4 API, which serves it, tells them from the general fields. Values that aren't known
+// yet are checked after they are resolved.
+func validateWebSocketFieldsSupport(d *schema.ResourceDiff) error {
+	// an unknown element can be read as field 0, so a list with unknown elements is checked once they are resolved.
+	if !d.NewValueKnown("websocket_dataset_fields") || rawValueUnknownInDiff(d, "websocket_dataset_fields") || !d.NewValueKnown("delivery_manager_support") {
+		return nil
+	}
+	fields, ok := d.Get("websocket_dataset_fields").([]any)
+	if !ok || len(fields) == 0 {
+		return nil
+	}
+	if !deliveryManagerSupport(d) {
+		return errors.New("`websocket_dataset_fields` requires `delivery_manager_support = true`")
+	}
+	seen := make(map[int]bool, len(fields))
+	for _, field := range fields {
+		id, ok := field.(int)
+		if !ok {
+			continue
+		}
+		if seen[id] {
+			return fmt.Errorf("data set field %d is listed more than once in `websocket_dataset_fields`", id)
+		}
+		seen[id] = true
+	}
+	return nil
+}
+
 func logTypeFromDiff(d *schema.ResourceDiff) datastream.LogType {
 	logTypeVal, ok := d.GetOkExists("log_type")
 	if !ok || logTypeVal == nil {
@@ -1747,20 +1988,83 @@ func logTypeFromDiff(d *schema.ResourceDiff) datastream.LogType {
 }
 
 func validateContractAndGroupIDsByLogType(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
-	if isDatastreamDestroyDiff(d) {
+	if isDatastreamDestroyDiff(d) || !d.NewValueKnown("log_type") || rawValueUnknownInDiff(d, "log_type") {
 		return nil
 	}
 
 	logType := logTypeFromDiff(d)
 	if logType == datastream.LogTypeCDN {
+		if !d.NewValueKnown("group_id") || rawValueUnknownInDiff(d, "group_id") {
+			return nil
+		}
 		return validateCDNGroupIDWhenSet(groupIDStringFromDiff(d))
 	}
 
-	return validateNonCDNContractAndGroupIDValues(
-		contractIDFromDiff(d),
-		groupIDStringFromDiff(d),
-		logType,
-	)
+	contractKnown := !rawValueUnknownInDiff(d, "contract_id")
+	groupKnown := !rawValueUnknownInDiff(d, "group_id")
+	if contractKnown && groupKnown {
+		return validateNonCDNContractAndGroupIDValues(contractIDFromDiff(d), groupIDStringFromDiff(d), logType)
+	}
+	if contractKnown && contractIDFromDiff(d) == "" {
+		return fmt.Errorf("`contract_id` is required for log_type %q", logType)
+	}
+	if !groupKnown {
+		return nil
+	}
+	return validateNonCDNGroupID(groupIDStringFromDiff(d), logType)
+}
+
+// validateNoScopeWithDeliveryManagerSupport rejects a configured contract_id or group_id for a stream with Delivery Manager
+// support. The DataStream V4 API creates account-wide streams and ignores both, so accepting them would show a scope
+// that the stream doesn't have. The check uses the configuration and not the state, because both attributes are
+// computed and keep the values of a stream that was created without Delivery Manager support. A support setting or
+// a value that isn't known yet is checked after it is resolved.
+func validateNoScopeWithDeliveryManagerSupport(_ context.Context, d *schema.ResourceDiff, _ any) error {
+	if isDatastreamDestroyDiff(d) || !d.NewValueKnown("delivery_manager_support") || !deliveryManagerSupport(d) {
+		return nil
+	}
+	// the other log types are rejected with Delivery Manager support by a separate check.
+	if logTypeFromDiff(d) != datastream.LogTypeCDN || rawValueUnknownInDiff(d, "log_type") {
+		return nil
+	}
+	raw := d.GetRawConfig()
+	if raw.IsNull() || !raw.IsKnown() {
+		return nil
+	}
+	for _, attribute := range []string{"contract_id", "group_id"} {
+		value := raw.GetAttr(attribute)
+		// a value that isn't known yet can still resolve to null, so it is checked after it is resolved.
+		if value.IsNull() || !value.IsKnown() || strings.TrimSpace(value.AsString()) == "" {
+			continue
+		}
+		return fmt.Errorf("`%s` isn't supported with `delivery_manager_support = true`, because the streams are account-wide; remove it from the configuration", attribute)
+	}
+	return nil
+}
+
+// maxV4StreamObjects is the largest combined number of properties and environments that the DataStream V4 API accepts.
+const maxV4StreamObjects = 1000
+
+// validateObjectLimit rejects a stream with Delivery Manager support that monitors more properties and environments
+// together than the API accepts. A collection that isn't known yet is checked after it is resolved.
+func validateObjectLimit(_ context.Context, d *schema.ResourceDiff, _ any) error {
+	if isDatastreamDestroyDiff(d) || !d.NewValueKnown("delivery_manager_support") || !deliveryManagerSupport(d) {
+		return nil
+	}
+	if rawValueUnknownInDiff(d, "properties") || rawValueUnknownInDiff(d, "environments") {
+		return nil
+	}
+	properties, _ := d.Get("properties").([]any)
+	environments, _ := d.Get("environments").(*schema.Set)
+	total := len(properties)
+	if environments != nil {
+		total += environments.Len()
+	}
+	if total > maxV4StreamObjects {
+		return fmt.Errorf("a stream can monitor at most %d properties and environments together, got %d properties and %d environments",
+			maxV4StreamObjects, len(properties), total-len(properties))
+	}
+	return nil
 }
 
 func isDatastreamDestroyDiff(d *schema.ResourceDiff) bool {
@@ -1814,7 +2118,10 @@ func validateNonCDNContractAndGroupIDValues(contractID, groupID string, logType 
 	if contractID == "" {
 		return fmt.Errorf("`contract_id` is required for log_type %q", logType)
 	}
+	return validateNonCDNGroupID(groupID, logType)
+}
 
+func validateNonCDNGroupID(groupID string, logType datastream.LogType) error {
 	groupIDStr := strings.TrimSpace(strings.TrimPrefix(groupID, "grp_"))
 	if groupIDStr == "" {
 		return fmt.Errorf("`group_id` is required for log_type %q", logType)
@@ -1877,7 +2184,7 @@ func resourceDatastreamRead(ctx context.Context, d *schema.ResourceData, m inter
 		session.WithContextLog(logger),
 	)
 
-	client := meta.Client().GetDataStream()
+	client := streamClient(meta, d)
 	logger.Debug("Reading a stream")
 
 	streamID, err := strconv.ParseInt(d.Id(), 10, 64)
@@ -1890,15 +2197,32 @@ func resourceDatastreamRead(ctx context.Context, d *schema.ResourceData, m inter
 		return diag.FromErr(err)
 	}
 
-	streamDetails, logType, err := getStreamForRead(ctx, client, logger, streamID, val)
+	read, err := readStreamWithV4Fallback(ctx, meta, client, logger, streamID, val, deliveryManagerSupport(d))
+	streamDetails, logType, deliveryManager, warnings := read.details, read.logType, read.deliveryManager, read.warnings
+	client = read.client
 	if err != nil {
+		// Both DataStream APIs answer requests for a stream that doesn't exist anymore with an error that matches
+		// their ErrNotFound.
+		if isStreamNotFound(err) {
+			logger.Warnf("stream %d not found, removing it from the state", streamID)
+			d.SetId("")
+			return diag.Diagnostics{{
+				Severity: diag.Warning,
+				Summary:  "Stream not found",
+				Detail:   fmt.Sprintf("The stream %d doesn't exist anymore, so the provider removed it from the state.", streamID),
+			}}
+		}
 		return diag.FromErr(err)
 	}
 
 	attrs := make(map[string]interface{})
+	attrs["delivery_manager_support"] = deliveryManager
 	attrs["log_type"] = string(logType)
 	attrs["active"] = streamDetails.StreamStatus == datastream.StreamStatusActivated
 	attrs["collect_midgress"] = streamDetails.CollectMidgress
+	if latencyProfile, ok := latencyProfileForRead(d, logType, streamDetails); ok {
+		attrs["latency_profile"] = latencyProfile
+	}
 	attrs["contract_id"] = resolveContractIDForRead(streamDetails.ContractID, d)
 	attrs["created_by"] = streamDetails.CreatedBy
 	attrs["created_date"] = streamDetails.CreatedDate
@@ -1914,8 +2238,20 @@ func resourceDatastreamRead(ctx context.Context, d *schema.ResourceData, m inter
 	}
 	filteredDatasetFields := filterMidgressDatasetField(datasetFieldsInterface)
 
-	attrs["dataset_fields"] = filteredDatasetFields
-	attrs["notification_emails"] = streamDetails.NotificationEmails
+	attrs["dataset_fields"] = datasetFieldsForRead(d, streamDetails, deliveryManager, filteredDatasetFields)
+	attrs["websocket_dataset_fields"] = []any{}
+	if logType == datastream.LogTypeCDN {
+		attrs["websocket_dataset_fields"] = webSocketFieldsForRead(d, streamDetails, clientWebSocketFields(client))
+	}
+	if logType == datastream.LogTypeEdgeWorkers {
+		// The API returns every data set field of an EdgeWorkers stream, but they can't be configured.
+		attrs["dataset_fields"] = []any{}
+	}
+	emails := make([]any, 0, len(streamDetails.NotificationEmails))
+	for _, email := range streamDetails.NotificationEmails {
+		emails = append(emails, email)
+	}
+	attrs["notification_emails"] = keepOrderIfSameItems(d, "notification_emails", emails)
 	attrs["latest_version"] = streamDetails.LatestVersion
 
 	attrs["group_id"] = resolveGroupIDForRead(streamDetails.GroupID, d)
@@ -1923,25 +2259,54 @@ func resourceDatastreamRead(ctx context.Context, d *schema.ResourceData, m inter
 	attrs["modified_date"] = streamDetails.ModifiedDate
 	attrs["papi_json"] = StreamIDToPapiJSON(streamDetails.StreamID)
 	attrs["product_id"] = streamDetails.ProductID
+	attrs["zones"] = []any{}
+	attrs["gtm_properties"] = []any{}
+	if logType == datastream.LogTypeEDNS || logType == datastream.LogTypeGTM {
+		attrs["properties"] = []any{}
+		attrs["environments"] = []any{}
+		attrs["app_sec_configs"] = []any{}
+		attrs["service_ids"] = []any{}
+		if logType == datastream.LogTypeEDNS {
+			names := make([]string, 0, len(streamDetails.Zones))
+			for _, zone := range streamDetails.Zones {
+				names = append(names, zone.ZoneName)
+			}
+			attrs["zones"] = names
+		} else {
+			names := make([]string, 0, len(streamDetails.Properties))
+			for _, property := range streamDetails.Properties {
+				names = append(names, property.PropertyName)
+			}
+			attrs["gtm_properties"] = names
+		}
+	}
 
 	if logType == datastream.LogTypeAppSec {
 		attrs["app_sec_configs"] = AppSecConfigsToIDsList(streamDetails.AppSecConfigs)
+		attrs["environments"] = []any{}
 		attrs["properties"] = []interface{}{}
 		attrs["service_ids"] = []interface{}{}
 	}
 
 	if logType == datastream.LogTypeCDN {
 		attrs["properties"] = PropertyToList(streamDetails.Properties)
+		attrs["environments"] = clientEnvironments(client)
 		attrs["app_sec_configs"] = []interface{}{}
 		attrs["service_ids"] = []interface{}{}
 	}
 
 	if logType == datastream.LogTypeAnswerX {
 		attrs["service_ids"] = AnswerXServiceIDsToList(streamDetails.AnswerXServiceIDs)
+		attrs["environments"] = []any{}
 		attrs["properties"] = []interface{}{}
 		attrs["app_sec_configs"] = []interface{}{}
 	}
 
+	if logType == datastream.LogTypeEdgeWorkers {
+		attrs["environments"] = []any{}
+		attrs["properties"] = []any{}
+		attrs["app_sec_configs"] = []any{}
+	}
 	attrs["stream_name"] = streamDetails.StreamName
 	attrs["stream_version"] = streamDetails.StreamVersion
 	if samplingPercentage, ok := resolveSamplingPercentageForRead(streamDetails.SamplingPercentage, d); ok {
@@ -1956,10 +2321,15 @@ func resourceDatastreamRead(ctx context.Context, d *schema.ResourceData, m inter
 		return diag.FromErr(err)
 	}
 	if connectorKey != "" {
+		if deliveryManager && connectorProps["display_name"] == "" {
+			// The V4 API might not return the display name of an inline destination, so keep the configured one.
+			connectorProps["display_name"] = displayNameFromState(d, connectorKey)
+		}
 		attrs[connectorKey] = []interface{}{connectorProps}
 	}
 
-	applyDeliveryConfigurationForRead(&streamDetails.DeliveryConfiguration, d, connectorKey)
+	prefixReturned, suffixReturned := clientUploadFilePartsSet(client)
+	applyDeliveryConfigurationForRead(&streamDetails.DeliveryConfiguration, d, connectorKey, prefixReturned, suffixReturned)
 
 	attrs["delivery_configuration"] = ConfigToSet(streamDetails.DeliveryConfiguration)
 
@@ -1968,7 +2338,49 @@ func resourceDatastreamRead(ctx context.Context, d *schema.ResourceData, m inter
 		return diag.FromErr(err)
 	}
 
-	return nil
+	return warnings
+}
+
+// isStreamNotFound reports whether the error of either DataStream API says that the stream doesn't exist.
+func isStreamNotFound(err error) bool {
+	return errors.Is(err, v4.ErrNotFound) || errors.Is(err, datastream.ErrNotFound)
+}
+
+// streamRead is a stream that the resource read, with the client of the API that served it.
+type streamRead struct {
+	details         *datastream.DetailedStreamVersion
+	logType         datastream.LogType
+	client          datastream.DS
+	deliveryManager bool
+	warnings        diag.Diagnostics
+}
+
+// readStreamWithV4Fallback reads the stream with the client of the configured API. When the V3 API can't return the
+// whole stream, only the V4 API serves it: see [v3ReadRequiresV4]. An import without a known log type discovers it
+// this way, and a managed CDN stream does too when an environment is added outside Terraform. Other log types can't
+// have environments. It returns whether the stream was read with the V4 API and, for a managed stream, a warning
+// that tells the user how to manage it.
+func readStreamWithV4Fallback(ctx context.Context, m meta.Meta, client datastream.DS, logger akalog.Interface, streamID int64, logType string, deliveryManager bool) (streamRead, error) {
+	details, readLogType, err := getStreamForRead(ctx, client, logger, streamID, logType)
+	result := streamRead{details: details, logType: readLogType, client: client, deliveryManager: deliveryManager}
+	isCDN := logType == "" || strings.EqualFold(logType, string(datastream.LogTypeCDN))
+	if deliveryManager || !isCDN || !v3ReadRequiresV4(details, readLogType, err) {
+		return result, err
+	}
+	result.client = &v4StreamClient{DS: client, v4: m.Client().GetDataStreamV4()}
+	result.details, result.logType, err = getStreamForRead(ctx, result.client, logger, streamID, string(datastream.LogTypeCDN))
+	result.deliveryManager = err == nil
+	if err != nil || logType == "" {
+		return result, err
+	}
+	result.warnings = diag.Diagnostics{{
+		Severity: diag.Warning,
+		Summary:  "Stream requires Delivery Manager support",
+		Detail: fmt.Sprintf("The stream %d contains Delivery Manager configurations, so the provider read it with the "+
+			"DataStream V4 API. Set `delivery_manager_support = true` in the configuration and list the stream's "+
+			"`environments` to manage it with Terraform.", streamID),
+	}}
+	return result, nil
 }
 
 // getStreamForRead fetches stream details, honoring explicit log_type when provided.
@@ -2003,8 +2415,8 @@ func getStreamForRead(ctx context.Context, client datastream.DS, logger akalog.I
 // If the API returns an unrecoverable error (e.g. 5xx status code) for a log type, it stops probing and returns the error instead of continuing to probe other log types.
 func probeForStream(ctx context.Context, client datastream.DS, logger akalog.Interface, streamID int64) (*datastream.DetailedStreamVersion, datastream.LogType, error) {
 
-	var lastErr error
-	for _, logType := range []datastream.LogType{datastream.LogTypeCDN, datastream.LogTypeAppSec, datastream.LogTypeAnswerX} {
+	var lastErr, otherErr error
+	for _, logType := range []datastream.LogType{datastream.LogTypeCDN, datastream.LogTypeAppSec, datastream.LogTypeAnswerX, datastream.LogTypeEdgeWorkers, datastream.LogTypeEDNS, datastream.LogTypeGTM} {
 		logger.Debugf("probing for stream '%d' with log_type %s", streamID, logType)
 		streamDetails, err := client.GetStream(ctx, datastream.GetStreamRequest{
 			StreamID: streamID,
@@ -2017,37 +2429,85 @@ func probeForStream(ctx context.Context, client datastream.DS, logger akalog.Int
 		// debug print the error
 		logger.Errorf("read stream '%d' with log_type %s failed: %T: %v", streamID, logType, err, err)
 
+		if logType == datastream.LogTypeCDN && requiresV4StreamRead(err) {
+			return nil, "", err
+		}
+
 		if !shouldContinueProbingForLogType(err) {
 			return nil, "", fmt.Errorf("received unrecoverable error while probing for stream '%d' with log_type %s: %w", streamID, logType, err)
 		}
 
 		lastErr = err
+		if !errors.Is(err, datastream.ErrNotFound) && !errors.Is(err, v4.ErrNotFound) && otherErr == nil {
+			otherErr = err
+		}
 	}
 
+	// A missing response on one path must not hide an unrelated failure on another path.
+	if otherErr != nil {
+		return nil, "", otherErr
+	}
 	return nil, "", lastErr
+}
+
+// requiresV4StreamRead recognizes only the V3 API's explicit Delivery Manager rejection.
+// v3ReadRequiresV4 reports whether a read with the V3 API, which returned details of the log type logType or err,
+// misses Delivery Manager configurations that only the V4 API returns. The V3 API rejects a stream that monitors only
+// environments, and returns a CDN stream that monitors both properties and environments with its properties only,
+// flagged with `environmentConfigsPresent`. Reading the latter with the V3 API would drop its environments from the
+// state and hide the drift. A stream without the flag, such as one that the V3 API returns without it, keeps the V3
+// API, so a stream without Delivery Manager configurations makes no extra request.
+func v3ReadRequiresV4(details *datastream.DetailedStreamVersion, logType datastream.LogType, err error) bool {
+	if err != nil {
+		return requiresV4StreamRead(err)
+	}
+	return details != nil && logType == datastream.LogTypeCDN && deref(details.EnvironmentConfigsPresent)
+}
+
+func requiresV4StreamRead(err error) bool {
+	var apiErr *datastream.Error
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != 400 || apiErr.Type != "bad-request" {
+		return false
+	}
+	matches := func(detail string) bool {
+		return strings.EqualFold(strings.TrimSpace(detail),
+			"The selected stream contains delivery manager configurations. Please use the V4 API to manage your streams.")
+	}
+	matched := matches(apiErr.Detail)
+	if apiErr.Detail != "" && !matched {
+		return false
+	}
+	for _, requestErr := range apiErr.Errors {
+		if !matches(requestErr.Detail) {
+			return false
+		}
+		matched = true
+	}
+	return matched
 }
 
 // shouldContinueProbingForLogType determines whether to continue probing for stream log type based on the error returned from the API.
 func shouldContinueProbingForLogType(err error) bool {
-	apiErr, ok := extractDatastreamAPIError(err)
+	statusCode, ok := apiErrorStatusCode(err)
 	if !ok {
 		return true
 	}
 	// if the status code that comes back indicates a 5xx error, we should stop probing for the stream.
-	if apiErr.StatusCode >= 500 && apiErr.StatusCode < 600 {
-		return false
-	}
-	return true
+	return statusCode < 500 || statusCode >= 600
 }
 
-// extractDatastreamAPIError attempts to extract a typed datastream API error.
-// If the error is not of the expected type, it returns ok=false.
-func extractDatastreamAPIError(err error) (*datastream.Error, bool) {
-	var apiErr *datastream.Error
-	if !errors.As(err, &apiErr) {
-		return nil, false
+// apiErrorStatusCode returns the HTTP status code of a DataStream API error, either from the V3 or the V4 API.
+// If the error is not an API error, it returns ok=false.
+func apiErrorStatusCode(err error) (statusCode int, ok bool) {
+	var v3Err *datastream.Error
+	if errors.As(err, &v3Err) {
+		return v3Err.StatusCode, true
 	}
-	return apiErr, true
+	var v4Err *v4.Error
+	if errors.As(err, &v4Err) {
+		return v4Err.Status, true
+	}
+	return 0, false
 }
 
 func resourceDatastreamUpdate(config datastreamResourceConfig) schema.UpdateContextFunc {
@@ -2060,9 +2520,13 @@ func resourceDatastreamUpdate(config datastreamResourceConfig) schema.UpdateCont
 			session.WithContextLog(logger),
 		)
 
-		client := meta.Client().GetDataStream()
+		client := streamClient(meta, d)
 		pollInterval := config.pollForActivationStatusChangeInterval
 		logger.Debug("Updating stream")
+
+		// Without this, the SDK stores the planned values in the state when the API rejects the update, although the
+		// stream still has the old ones. The state is refreshed from the API after a successful update below.
+		d.Partial(true)
 
 		streamID, err := strconv.ParseInt(d.Id(), 10, 64)
 		if err != nil {
@@ -2124,7 +2588,7 @@ func resourceDatastreamUpdate(config datastreamResourceConfig) schema.UpdateCont
 
 				// wait until stream is deactivated
 				logger.Debugf("waiting for stream #%d deactivation", streamID)
-				_, err = waitForStreamStatusChange(ctx, client, streamID, logType, pollInterval, datastream.StreamStatusDeactivated)
+				_, err = waitForStreamStatusChange(ctx, client, streamID, logType, pollInterval, datastream.StreamStatusDeactivated, datastream.StreamStatusInactive)
 				if err != nil {
 					return diag.FromErr(err)
 				}
@@ -2161,6 +2625,7 @@ func resourceDatastreamUpdate(config datastreamResourceConfig) schema.UpdateCont
 			}
 		}
 
+		d.Partial(false)
 		return resourceDatastreamRead(ctx, d, m)
 
 	}
@@ -2168,7 +2633,7 @@ func resourceDatastreamUpdate(config datastreamResourceConfig) schema.UpdateCont
 
 func updateStream(ctx context.Context, client datastream.DS, logger akalog.Interface, streamID int64, d *schema.ResourceData, isStreamActive bool, logType datastream.LogType) error {
 	// if some configuration details changed
-	if d.HasChangeExcept("active") {
+	if d.HasChangesExcept("active", "delivery_manager_support") {
 
 		contractID, err := getContractIDForStream(d, logType)
 		if err != nil {
@@ -2185,6 +2650,12 @@ func updateStream(ctx context.Context, client datastream.DS, logger akalog.Inter
 
 		streamFields, err := getStreamTypeConfig(d, logType)
 		if err != nil {
+			return err
+		}
+		if err := setClientEnvironments(client, streamFields.EnvironmentIDs); err != nil {
+			return err
+		}
+		if err := setClientWebSocketFields(client, streamFields.WebSocketFieldIDs); err != nil {
 			return err
 		}
 
@@ -2238,6 +2709,8 @@ func updateStream(ctx context.Context, client datastream.DS, logger akalog.Inter
 				SamplingPercentage:    samplingPercentage,
 				AppSecConfigs:         streamFields.AppSecConfigs,
 				AnswerXServiceIDs:     streamFields.AnswerXServiceIDs,
+				Zones:                 streamFields.Zones,
+				GTMProperties:         streamFields.GTMProperties,
 			},
 			Activate: isStreamActive,
 			LogType:  logType,
@@ -2263,7 +2736,7 @@ func deactivateStream(ctx context.Context, client datastream.DS, logger akalog.I
 	}
 
 	logger.Debugf("waiting for the stream #%d to be deactivated", streamID)
-	_, err = waitForStreamStatusChange(ctx, client, streamID, logType, pollInterval, datastream.StreamStatusDeactivated)
+	_, err = waitForStreamStatusChange(ctx, client, streamID, logType, pollInterval, datastream.StreamStatusDeactivated, datastream.StreamStatusInactive)
 	return err
 }
 
@@ -2291,7 +2764,7 @@ func resourceDatastreamDelete(config datastreamResourceConfig) schema.DeleteCont
 			session.WithContextLog(logger),
 		)
 
-		client := meta.Client().GetDataStream()
+		client := streamClient(meta, d)
 		pollInterval := config.pollForActivationStatusChangeInterval
 		logger.Debug("Deleting stream")
 
@@ -2305,15 +2778,19 @@ func resourceDatastreamDelete(config datastreamResourceConfig) schema.DeleteCont
 			return diag.FromErr(err)
 		}
 
-		streamDetails, err := client.GetStream(ctx, datastream.GetStreamRequest{
+		activationStatus, err := readStreamStatus(ctx, client, datastream.GetStreamRequest{
 			StreamID: streamID,
 			LogType:  logType,
 		})
 		if err != nil {
+			if isStreamNotFound(err) {
+				// the stream is already gone, which is what the delete is for.
+				logger.Warnf("stream %d not found, nothing to delete", streamID)
+				d.SetId("")
+				return nil
+			}
 			return diag.FromErr(err)
 		}
-
-		activationStatus := streamDetails.StreamStatus
 
 		// if status == activating             - wait, deactivate, wait, delete
 		// if status == activated              - deactivate, wait, delete
@@ -2345,7 +2822,7 @@ func resourceDatastreamDelete(config datastreamResourceConfig) schema.DeleteCont
 
 		// if stream is deactivating phase - wait until it completes
 		if activationStatus == datastream.StreamStatusDeactivating {
-			_, err := waitForStreamStatusChange(ctx, client, streamID, logType, pollInterval, datastream.StreamStatusDeactivated)
+			_, err := waitForStreamStatusChange(ctx, client, streamID, logType, pollInterval, datastream.StreamStatusDeactivated, datastream.StreamStatusInactive)
 			if err != nil {
 				return diag.FromErr(err)
 			}
@@ -2360,7 +2837,7 @@ func resourceDatastreamDelete(config datastreamResourceConfig) schema.DeleteCont
 				LogType:  logType,
 			})
 
-			if err != nil {
+			if err != nil && !isStreamNotFound(err) {
 				return diag.FromErr(err)
 			}
 		}
@@ -2382,16 +2859,15 @@ func waitForStreamStatusChange(ctx context.Context, client datastream.DS, stream
 		LogType:  logType,
 	}
 
-	streamDetails, err := client.GetStream(ctx, getStreamReq)
+	status, err := readStreamStatus(ctx, client, getStreamReq)
 	if err != nil {
 		return nil, err
 	}
 
-	_, ok := expectedStatusesMap[streamDetails.StreamStatus]
-	for ; !ok; _, ok = expectedStatusesMap[streamDetails.StreamStatus] {
+	for !expectedStatusesMap[status] {
 		select {
 		case <-time.After(pollInterval):
-			streamDetails, err = client.GetStream(ctx, getStreamReq)
+			status, err = readStreamStatus(ctx, client, getStreamReq)
 			if err != nil {
 				return nil, err
 			}
@@ -2401,12 +2877,40 @@ func waitForStreamStatusChange(ctx context.Context, client datastream.DS, stream
 		}
 	}
 
-	return &streamDetails.StreamStatus, nil
+	return &status, nil
+}
+
+// streamStatusReader reads the status of a stream without converting the rest of its response.
+type streamStatusReader interface {
+	StreamStatus(ctx context.Context, params datastream.GetStreamRequest) (datastream.StreamStatus, error)
+}
+
+// readStreamStatus returns the status of a stream. A client that can read the status alone is used for it, so
+// that a response that can't be converted doesn't block the deactivation and the deletion of the stream.
+func readStreamStatus(ctx context.Context, client datastream.DS, params datastream.GetStreamRequest) (datastream.StreamStatus, error) {
+	if reader, ok := client.(streamStatusReader); ok {
+		return reader.StreamStatus(ctx, params)
+	}
+	stream, err := client.GetStream(ctx, params)
+	if err != nil {
+		return "", err
+	}
+	return stream.StreamStatus, nil
 }
 
 func isOrderDifferent(_, oldIDValue, newIDValue string, d *schema.ResourceData) bool {
-	key := "dataset_fields"
+	return isListOrderDifferent("dataset_fields", oldIDValue, newIDValue, d)
+}
 
+// isWebSocketFieldsOrderDifferent suppresses a reordering of `websocket_dataset_fields` that doesn't change the logs,
+// the same way as for `dataset_fields`.
+func isWebSocketFieldsOrderDifferent(_, oldIDValue, newIDValue string, d *schema.ResourceData) bool {
+	return isListOrderDifferent("websocket_dataset_fields", oldIDValue, newIDValue, d)
+}
+
+// isListOrderDifferent reports whether a list of data set field IDs changed only its order, which doesn't change the
+// logs of a stream that isn't STRUCTURED.
+func isListOrderDifferent(key, oldIDValue, newIDValue string, d *schema.ResourceData) bool {
 	logger := log.Get("DataStream", "isOrderDifferent")
 
 	defaultDiff := func() bool {
@@ -2560,8 +3064,19 @@ func validateConfig(_ context.Context, d *schema.ResourceDiff, _ interface{}) er
 	}
 
 	// Validate log-type specific field requirements at plan time
-	logType := logTypeFromDiff(d)
-	if err := validateStreamTypeConfigFromDiff(d, logType); err != nil {
+	if d.NewValueKnown("log_type") && !rawValueUnknownInDiff(d, "log_type") {
+		logType := logTypeFromDiff(d)
+		if err := validateStreamTypeConfigFromDiff(d, logType); err != nil {
+			return err
+		}
+		if err := validateLogTypeDeliveryManagerSupport(d, logType); err != nil {
+			return err
+		}
+	}
+	if err := validateEnvironmentsSupport(d); err != nil {
+		return err
+	}
+	if err := validateWebSocketFieldsSupport(d); err != nil {
 		return err
 	}
 
@@ -2652,15 +3167,15 @@ func enforceComputedFieldsChange(_ context.Context, d *schema.ResourceDiff, _ in
 	// Get all changed keys
 	changedKeys := d.GetChangedKeysPrefix("")
 
-	// Remove "active" from changedKeys
+	// Activation and API-version-only changes don't alter the stream configuration.
 	filteredKeys := make([]string, 0, len(changedKeys))
 	for _, k := range changedKeys {
-		if k != "active" {
+		if k != "active" && k != "delivery_manager_support" {
 			filteredKeys = append(filteredKeys, k)
 		}
 	}
 
-	// Only reset computed fields if there are changes (excluding "active")
+	// Reset computed fields only when the stream configuration changes.
 	if len(filteredKeys) > 0 {
 		for _, f := range computedFields {
 			if err := d.SetNewComputed(f); err != nil {
@@ -2684,4 +3199,122 @@ func filterMidgressDatasetField(list []interface{}) []interface{} {
 	}
 
 	return filtered
+}
+
+// newRelicConnectorResource is the schema of the New Relic connector.
+var newRelicConnectorResource = &schema.Resource{
+	Schema: map[string]*schema.Schema{
+		"display_name": {
+			Type:        schema.TypeString,
+			Required:    true,
+			Description: "The name of the connector.",
+		},
+		"endpoint": {
+			Type:        schema.TypeString,
+			Required:    true,
+			Description: "A New Relic endpoint URL you want to send your logs to. The endpoint URL should follow the https://<newrelic.com>/log/v1/ format format. See Introduction to the Log API https://docs.newrelic.com/docs/logs/log-api/introduction-log-api/ if you want to retrieve your New Relic endpoint URL.",
+		},
+		"auth_token": {
+			Type:        schema.TypeString,
+			Required:    true,
+			Sensitive:   true,
+			Description: "Your Log API token for your account in New Relic.",
+		},
+		"content_type": {
+			Type:             schema.TypeString,
+			Optional:         true,
+			DiffSuppressFunc: suppressNewRelicDefaultContentType,
+			Description:      "The type of the resource passed in the request's custom header. For details, see Additional options in the DataStream user guide.",
+		},
+		"custom_header_name": {
+			Type:        schema.TypeString,
+			Optional:    true,
+			Description: "A human-readable name for the request's custom header, containing only alphanumeric, dash, and underscore characters. For details, see Additional options in the DataStream user guide.",
+		},
+		"custom_header_value": {
+			Type:        schema.TypeString,
+			Optional:    true,
+			Description: "The custom header's contents passed with the request that contains information about the client connection. For details, see Additional options in the DataStream user guide.",
+		},
+	},
+}
+
+// newRelicConnectorAttributes are the attributes of the New Relic connector.
+var newRelicConnectorAttributes = []string{"display_name", "endpoint", "auth_token", "content_type", "custom_header_name", "custom_header_value"}
+
+// suppressNewRelicDefaultContentType hides the difference between the default content type that the API fills in for a
+// New Relic connector without one and the content type that is omitted from the configuration. It matters after an
+// import, which has no configuration to keep the omitted value from. The difference is hidden only when the
+// configuration has the connector, so that removing a connector isn't left half done.
+func suppressNewRelicDefaultContentType(key, oldValue, newValue string, d *schema.ResourceData) bool {
+	if oldValue != newRelicDefaultContentType || newValue != "" {
+		return false
+	}
+	parts := strings.Split(key, ".")
+	if d == nil || len(parts) != 3 {
+		return false
+	}
+	hash, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return false
+	}
+	connectors := d.GetRawConfig().GetAttr("new_relic_connector")
+	if connectors.IsNull() || !connectors.IsKnown() {
+		return false
+	}
+	for _, connector := range connectors.AsValueSet().Values() {
+		if !connector.IsWhollyKnown() || connector.IsNull() {
+			continue
+		}
+		element := make(map[string]any)
+		for _, name := range newRelicConnectorAttributes {
+			element[name] = ""
+			if value := connector.GetAttr(name); !value.IsNull() {
+				element[name] = value.AsString()
+			}
+		}
+		if newRelicConnectorHash(element) == hash {
+			return true
+		}
+	}
+	return false
+}
+
+// newRelicConnectorHash hashes the connector with the default content type treated as an omitted one, so that both end
+// up in the same element of the set and the difference between them is left to suppressNewRelicDefaultContentType.
+func newRelicConnectorHash(v any) int {
+	connector, ok := v.(map[string]any)
+	if !ok {
+		return 0
+	}
+	normalized := make(map[string]any, len(connector))
+	for key, value := range connector {
+		normalized[key] = value
+	}
+	if normalized["content_type"] == newRelicDefaultContentType {
+		normalized["content_type"] = ""
+	}
+	values := make([]string, 0, len(newRelicConnectorAttributes))
+	for _, name := range newRelicConnectorAttributes {
+		value, _ := normalized[name].(string)
+		values = append(values, value)
+	}
+	return schema.HashString(strings.Join(values, "\x00"))
+}
+
+// validateTrafficPeakEndpoint checks that the endpoint is an `https://<host>/ingest/event` URL with non-empty `table`
+// and `token` query parameters. The API also accepts other query parameters, such as `transform`, in any order, so
+// they are allowed too.
+func validateTrafficPeakEndpoint(value any, key string) ([]string, []error) {
+	endpoint, ok := value.(string)
+	if !ok {
+		return nil, []error{fmt.Errorf("expected type of %s to be string", key)}
+	}
+	parsed, err := url.Parse(endpoint)
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.Path != "/ingest/event" ||
+		parsed.Query().Get("table") == "" || parsed.Query().Get("token") == "" {
+		return nil, []error{fmt.Errorf("invalid value for %s (endpoint must be in the format "+
+			"https://<host>/ingest/event?table=<tablename>&token=<token>)", key)}
+	}
+	return nil, nil
 }
