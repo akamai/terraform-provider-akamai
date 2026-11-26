@@ -79,11 +79,11 @@ require (
 	go.opentelemetry.io/otel v1.46.0 // indirect
 	go.uber.org/ratelimit v0.3.1 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
-	golang.org/x/crypto v0.58.0 // indirect
+	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/mod v0.42.0 // indirect
-	golang.org/x/net v0.62.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
-	golang.org/x/text v0.43.0 // indirect
+	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/tools v0.52.0 // indirect
 	google.golang.org/appengine v1.6.8 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260615183401-62b3387ff324 // indirect
@@ -100,7 +100,6 @@ replace (
 	github.com/yuin/goldmark v1.4.13 => github.com/yuin/goldmark v1.8.2 // Fix security vulnerability; can be removed once golang.org/x/tools bumps this dependency
 	go.opentelemetry.io/otel v1.46.0 => go.opentelemetry.io/otel v1.47.0 // Fix security vulnerability; can be removed once google.golang.org/grpc bumps this dependency
 	go.opentelemetry.io/otel/sdk/metric v1.44.0 => go.opentelemetry.io/otel/sdk/metric v1.47.0 // Fix security vulnerability; can be removed once google.golang.org/grpc bumps this dependency
-	golang.org/x/text v0.43.0 => golang.org/x/text v0.44.0 // Fix security vulnerability; can be removed once github.com/hashicorp/terraform-plugin-sdk/v2 bumps this dependency
 )
 
 // replace github.com/akamai/AkamaiOPEN-edgegrid-golang/v15 => ../AkamaiOPEN-edgegrid-golang
