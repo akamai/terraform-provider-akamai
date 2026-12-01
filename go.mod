@@ -5,7 +5,7 @@ go 1.26.0
 toolchain go1.26.8
 
 require (
-	github.com/akamai/AkamaiOPEN-edgegrid-golang/v15 v15.0.0
+	github.com/akamai/AkamaiOPEN-edgegrid-golang/v15 v15.1.0
 	github.com/allegro/bigcache/v2 v2.2.5
 	github.com/dlclark/regexp2 v1.12.0
 	github.com/go-ozzo/ozzo-validation/v4 v4.5.0
