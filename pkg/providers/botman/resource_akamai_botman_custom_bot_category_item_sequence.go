@@ -57,7 +57,7 @@ func resourceCustomBotCategoryItemSequenceUpsert(ctx context.Context, d *schema.
 		return configID, diag.FromErr(err)
 	}
 
-	version, err := getModifiableConfigVersion(ctx, configID, "CustomBotCategoryItemSequence", meta.Client().GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, "CustomBotCategoryItemSequence", meta.Client().GetAPPSEC(), meta.Cache())
 	if err != nil {
 		return configID, diag.FromErr(err)
 	}
@@ -125,7 +125,7 @@ func resourceCustomBotCategoryItemSequenceRead(ctx context.Context, d *schema.Re
 		return diag.FromErr(err)
 	}
 
-	version, err := getLatestConfigVersion(ctx, configID, meta.Client().GetAPPSEC())
+	version, err := getLatestConfigVersion(ctx, configID, meta.Client().GetAPPSEC(), meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}

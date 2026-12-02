@@ -53,7 +53,7 @@ func dataSourceReputationAnalysisRead(ctx context.Context, d *schema.ResourceDat
 	}
 	getReputationAnalysis.ConfigID = configID
 
-	if getReputationAnalysis.Version, err = getLatestConfigVersion(ctx, configID, client); err != nil {
+	if getReputationAnalysis.Version, err = getLatestConfigVersion(ctx, configID, client, meta.Cache()); err != nil {
 		return diag.FromErr(err)
 	}
 

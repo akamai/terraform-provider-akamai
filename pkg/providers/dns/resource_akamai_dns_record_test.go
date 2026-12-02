@@ -15,7 +15,10 @@ import (
 	"github.com/akamai/terraform-provider-akamai/v12/internal/edgegrid"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/test"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/testutils"
+	"github.com/hashicorp/go-cty/cty"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	testconfig "github.com/hashicorp/terraform-plugin-testing/config"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -137,6 +140,151 @@ func TestResDnsRecord(t *testing.T) {
 					Config: testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/update_basic.tf"),
 					Check: resource.ComposeTestCheckFunc(
 						resource.TestCheckResourceAttr(dataSourceName, "recordtype", "A"),
+					),
+				},
+			},
+		})
+
+		client.DNS.AssertExpectations(t)
+	})
+
+	t.Run("DNSKEY record lifecycle", func(t *testing.T) {
+		t.Parallel()
+		client := edgegrid.NewTestClient()
+
+		name := "exampleterraform.io"
+		createTarget := []string{"256 3 10 AQAB"}
+		updateTarget := []string{"257 2 255 AQAB"}
+		zeroProtocolTarget := []string{"257 0 255 AQAB"}
+
+		// read
+		client.DNS.On("GetRecord", testutils.MockContext, dns.GetRecordRequest{Zone: name, Name: name, RecordType: "DNSKEY"}).
+			Return(nil, notFound).Once()
+
+		// create
+		client.DNS.On("CreateRecord", testutils.MockContext, dns.CreateRecordRequest{
+			Record: &dns.RecordBody{
+				Name:       name,
+				RecordType: "DNSKEY",
+				TTL:        ptr.To(300),
+				Active:     false,
+				Target:     createTarget,
+			},
+			Zone:    name,
+			RecLock: []bool{false},
+		}).Return(nil).Once()
+
+		// read
+		client.DNS.On("GetRecord", testutils.MockContext, dns.GetRecordRequest{Zone: name, Name: name, RecordType: "DNSKEY"}).
+			Return(&dns.GetRecordResponse{
+				Name:       name,
+				RecordType: "DNSKEY",
+				TTL:        300,
+				Active:     false,
+				Target:     createTarget,
+			}, nil).Times(4)
+		client.DNS.On("ParseRData", testutils.MockContext, "DNSKEY", createTarget).
+			Return(dnsClient.ParseRData(context.Background(), "DNSKEY", createTarget)).Times(3)
+		client.DNS.On("ProcessRdata", testutils.MockContext, createTarget, "DNSKEY").
+			Return(dnsClient.ProcessRdata(context.Background(), createTarget, "DNSKEY")).Times(4)
+
+		// update
+		client.DNS.On("UpdateRecord", testutils.MockContext, dns.UpdateRecordRequest{
+			Record: &dns.RecordBody{
+				Name:       name,
+				RecordType: "DNSKEY",
+				TTL:        ptr.To(300),
+				Active:     false,
+				Target:     updateTarget,
+			},
+			Zone:    name,
+			RecLock: []bool{false},
+		}).Return(nil).Once()
+
+		// read
+		client.DNS.On("GetRecord", testutils.MockContext, dns.GetRecordRequest{Zone: name, Name: name, RecordType: "DNSKEY"}).
+			Return(&dns.GetRecordResponse{
+				Name:       name,
+				RecordType: "DNSKEY",
+				TTL:        300,
+				Active:     false,
+				Target:     updateTarget,
+			}, nil).Times(4)
+		client.DNS.On("ParseRData", testutils.MockContext, "DNSKEY", updateTarget).
+			Return(dnsClient.ParseRData(context.Background(), "DNSKEY", updateTarget)).Times(3)
+		client.DNS.On("ProcessRdata", testutils.MockContext, updateTarget, "DNSKEY").
+			Return(dnsClient.ProcessRdata(context.Background(), updateTarget, "DNSKEY")).Times(4)
+
+		client.DNS.On("UpdateRecord", testutils.MockContext, dns.UpdateRecordRequest{
+			Record: &dns.RecordBody{
+				Name:       name,
+				RecordType: "DNSKEY",
+				TTL:        ptr.To(300),
+				Active:     false,
+				Target:     zeroProtocolTarget,
+			},
+			Zone:    name,
+			RecLock: []bool{false},
+		}).Return(nil).Once()
+		client.DNS.On("GetRecord", testutils.MockContext, dns.GetRecordRequest{Zone: name, Name: name, RecordType: "DNSKEY"}).
+			Return(&dns.GetRecordResponse{
+				Name:       name,
+				RecordType: "DNSKEY",
+				TTL:        300,
+				Active:     false,
+				Target:     zeroProtocolTarget,
+			}, nil).Times(2)
+		client.DNS.On("ParseRData", testutils.MockContext, "DNSKEY", zeroProtocolTarget).
+			Return(dnsClient.ParseRData(context.Background(), "DNSKEY", zeroProtocolTarget)).Times(2)
+		client.DNS.On("ProcessRdata", testutils.MockContext, zeroProtocolTarget, "DNSKEY").
+			Return(dnsClient.ProcessRdata(context.Background(), zeroProtocolTarget, "DNSKEY")).Times(2)
+
+		// delete
+		client.DNS.On("DeleteRecord", testutils.MockContext, dns.DeleteRecordRequest{
+			Zone: name, Name: name, RecordType: "DNSKEY", RecLock: []bool{false},
+		}).Return(nil).Once()
+
+		resourceName := "akamai_dns_record.dnskey_record"
+		resource.UnitTest(t, resource.TestCase{
+			ProtoV6ProviderFactories: testutils.NewTestProtoV6SDKProviderFactory(client, newSubproviderWithConfig(testSubproviderConfig())),
+			Steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/dnskey/algorithm_10.tf"),
+					Check: resource.ComposeTestCheckFunc(
+						resource.TestCheckResourceAttr(resourceName, "zone", name),
+						resource.TestCheckResourceAttr(resourceName, "name", name),
+						resource.TestCheckResourceAttr(resourceName, "recordtype", "DNSKEY"),
+						resource.TestCheckResourceAttr(resourceName, "ttl", "300"),
+						resource.TestCheckResourceAttr(resourceName, "flags", "256"),
+						resource.TestCheckResourceAttr(resourceName, "protocol", "3"),
+						resource.TestCheckResourceAttr(resourceName, "algorithm", "10"),
+						resource.TestCheckResourceAttr(resourceName, "key", "AQAB"),
+					),
+				},
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/dnskey/algorithm_255.tf"),
+					Check: resource.ComposeTestCheckFunc(
+						resource.TestCheckResourceAttr(resourceName, "zone", name),
+						resource.TestCheckResourceAttr(resourceName, "name", name),
+						resource.TestCheckResourceAttr(resourceName, "recordtype", "DNSKEY"),
+						resource.TestCheckResourceAttr(resourceName, "ttl", "300"),
+						resource.TestCheckResourceAttr(resourceName, "flags", "257"),
+						resource.TestCheckResourceAttr(resourceName, "protocol", "2"),
+						resource.TestCheckResourceAttr(resourceName, "algorithm", "255"),
+						resource.TestCheckResourceAttr(resourceName, "key", "AQAB"),
+					),
+				},
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/dnskey/protocol_zero.tf"),
+					Check: resource.ComposeTestCheckFunc(
+						resource.TestCheckResourceAttr(resourceName, "zone", name),
+						resource.TestCheckResourceAttr(resourceName, "name", name),
+						resource.TestCheckResourceAttr(resourceName, "recordtype", "DNSKEY"),
+						resource.TestCheckResourceAttr(resourceName, "ttl", "300"),
+						resource.TestCheckResourceAttr(resourceName, "flags", "257"),
+						resource.TestCheckResourceAttr(resourceName, "protocol", "0"),
+						resource.TestCheckResourceAttr(resourceName, "algorithm", "255"),
+						resource.TestCheckResourceAttr(resourceName, "key", "AQAB"),
 					),
 				},
 			},
@@ -1849,6 +1997,404 @@ func TestResDnsRecord(t *testing.T) {
 
 		client.DNS.AssertExpectations(t)
 	})
+	t.Run("DS numeric fields", func(t *testing.T) {
+		t.Parallel()
+
+		t.Run("raw config absent", func(t *testing.T) {
+			t.Parallel()
+			assert.Empty(t, validateDSRecordNumericConfig(cty.NilVal))
+		})
+		t.Run("raw config null", func(t *testing.T) {
+			t.Parallel()
+			assert.Empty(t, validateDSRecordNumericConfig(cty.NullVal(cty.DynamicPseudoType)))
+		})
+		t.Run("raw config unknown", func(t *testing.T) {
+			t.Parallel()
+			assert.Empty(t, validateDSRecordNumericConfig(cty.DynamicVal))
+		})
+		t.Run("record type null", func(t *testing.T) {
+			t.Parallel()
+			assert.Empty(t, validateDSRecordNumericConfig(cty.ObjectVal(map[string]cty.Value{
+				"recordtype": cty.NullVal(cty.String),
+			})))
+		})
+		t.Run("record type unknown", func(t *testing.T) {
+			t.Parallel()
+			assert.Empty(t, validateDSRecordNumericConfig(cty.ObjectVal(map[string]cty.Value{
+				"recordtype": cty.UnknownVal(cty.String),
+			})))
+		})
+		t.Run("other record type", func(t *testing.T) {
+			t.Parallel()
+			assert.Empty(t, validateDSRecordNumericConfig(cty.ObjectVal(map[string]cty.Value{
+				"recordtype": cty.StringVal("RRSIG"),
+			})))
+		})
+		t.Run("numeric values unknown", func(t *testing.T) {
+			t.Parallel()
+			assert.Empty(t, validateDSRecordNumericConfig(cty.ObjectVal(map[string]cty.Value{
+				"recordtype":  cty.StringVal("DS"),
+				"keytag":      cty.UnknownVal(cty.Number),
+				"algorithm":   cty.UnknownVal(cty.Number),
+				"digest_type": cty.UnknownVal(cty.Number),
+			})))
+		})
+		t.Run("create maximum values and update to zero", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordNumericFields(t, testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/ds_numeric_fields.tf"), 65535, 255, 255)
+		})
+		t.Run("create zero values", func(t *testing.T) {
+			t.Parallel()
+			config := testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/ds_numeric_fields.tf")
+			testDSRecordNumericFields(t, strings.NewReplacer("65535", "0", "255", "0").Replace(config), 0, 0, 0)
+		})
+		t.Run("values unknown during planning", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordNumericFields(t, testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/ds_numeric_fields_computed.tf"), 65535, 255, 255)
+		})
+		t.Run("keytag below minimum", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordNumericFieldError(t, "keytag", "-1", "configuration argument keytag must be between 0 and 65535 for DS, got -1")
+		})
+		t.Run("keytag above maximum", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordNumericFieldError(t, "keytag", "65536", "configuration argument keytag must be between 0 and 65535 for DS, got 65536")
+		})
+		t.Run("algorithm below minimum", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordNumericFieldError(t, "algorithm", "-1", "configuration argument algorithm must be between 0 and 255 for DS, got -1")
+		})
+		t.Run("algorithm above maximum", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordNumericFieldError(t, "algorithm", "256", "configuration argument algorithm must be between 0 and 255 for DS, got 256")
+		})
+		t.Run("digest_type below minimum", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordNumericFieldError(t, "digest_type", "-1", "configuration argument digest_type must be between 0 and 255 for DS, got -1")
+		})
+		t.Run("digest_type above maximum", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordNumericFieldError(t, "digest_type", "256", "configuration argument digest_type must be between 0 and 255 for DS, got 256")
+		})
+		t.Run("keytag omitted", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordNumericFieldError(t, "keytag", "", "configuration argument keytag must be set for DS")
+		})
+		t.Run("algorithm omitted", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordNumericFieldError(t, "algorithm", "", "configuration argument algorithm must be set for DS")
+		})
+		t.Run("digest_type omitted", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordNumericFieldError(t, "digest_type", "", "configuration argument digest_type must be set for DS")
+		})
+		t.Run("keytag null", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordNumericFieldError(t, "keytag", "null", "configuration argument keytag must be set for DS")
+		})
+		t.Run("algorithm null", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordNumericFieldError(t, "algorithm", "null", "configuration argument algorithm must be set for DS")
+		})
+		t.Run("digest_type null", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordNumericFieldError(t, "digest_type", "null", "configuration argument digest_type must be set for DS")
+		})
+		t.Run("keytag resolves above maximum during apply", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordComputedNumericFieldError(t, "keytag", "65536", "configuration argument keytag must be between 0 and 65535 for DS, got 65536")
+		})
+		t.Run("algorithm resolves above maximum during apply", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordComputedNumericFieldError(t, "algorithm", "256", "configuration argument algorithm must be between 0 and 255 for DS, got 256")
+		})
+		t.Run("digest_type resolves above maximum during apply", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordComputedNumericFieldError(t, "digest_type", "256", "configuration argument digest_type must be between 0 and 255 for DS, got 256")
+		})
+		t.Run("diagnostics identify all invalid fields", func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, diag.Diagnostics{
+				{
+					Severity:      diag.Error,
+					Summary:       "Invalid DS keytag",
+					Detail:        "configuration argument keytag must be between 0 and 65535 for DS, got -1",
+					AttributePath: cty.GetAttrPath("keytag"),
+				},
+				{
+					Severity:      diag.Error,
+					Summary:       "Invalid DS algorithm",
+					Detail:        "configuration argument algorithm must be between 0 and 255 for DS, got 256",
+					AttributePath: cty.GetAttrPath("algorithm"),
+				},
+				{
+					Severity:      diag.Error,
+					Summary:       "DS digest_type is required",
+					Detail:        "configuration argument digest_type must be set for DS",
+					AttributePath: cty.GetAttrPath("digest_type"),
+				},
+			}, validateDSRecordNumericConfig(cty.ObjectVal(map[string]cty.Value{
+				"recordtype":  cty.StringVal("DS"),
+				"keytag":      cty.NumberIntVal(-1),
+				"algorithm":   cty.NumberIntVal(256),
+				"digest_type": cty.NullVal(cty.Number),
+			})))
+		})
+	})
+
+	t.Run("DS digest normalization", func(t *testing.T) {
+		t.Parallel()
+
+		t.Run("lowercase digest", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordDigestNormalization(t,
+				"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+				"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF")
+		})
+		t.Run("uppercase digest", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordDigestNormalization(t,
+				"89ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF01234567",
+				"89ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF01234567")
+		})
+		t.Run("mixed-case digest", func(t *testing.T) {
+			t.Parallel()
+			testDSRecordDigestNormalization(t,
+				"fEdCbA9876543210fEdCbA9876543210fEdCbA9876543210fEdCbA9876543210",
+				"FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210")
+		})
+	})
+}
+
+func testDSRecordDigestNormalization(t *testing.T, configuredDigest, apiDigest string) {
+	t.Helper()
+	client := edgegrid.NewTestClient()
+	config := strings.ReplaceAll(
+		testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/ds.tf"),
+		"digest_to_replace", configuredDigest,
+	)
+	recordRequest := dns.GetRecordRequest{
+		Zone: "exampleterraform.io", Name: "child.exampleterraform.io", RecordType: "DS",
+	}
+	attributes := test.AttributeBatch{
+		"id":          "exampleterraform.io#child.exampleterraform.io#DS",
+		"zone":        "exampleterraform.io",
+		"name":        "child.exampleterraform.io",
+		"recordtype":  "DS",
+		"ttl":         "300",
+		"keytag":      "60485",
+		"algorithm":   "13",
+		"digest_type": "2",
+		"target.#":    "0",
+	}
+	stateChecker := test.NewStateChecker("akamai_dns_record.ds_record").
+		CheckEqualBatch("", attributes).
+		CheckEqual("digest", apiDigest).
+		CheckMissing("active").
+		Build()
+
+	// Create.
+	client.DNS.On("GetRecord", testutils.MockContext, recordRequest).
+		Return(nil, &dns.Error{StatusCode: http.StatusNotFound}).Once()
+	client.DNS.On("CreateRecord", testutils.MockContext, dns.CreateRecordRequest{
+		Zone: "exampleterraform.io",
+		Record: &dns.RecordBody{
+			Name: "child.exampleterraform.io", RecordType: "DS", TTL: ptr.To(300),
+			Target: []string{"60485 13 2 " + configuredDigest},
+		},
+		RecLock: []bool{false},
+	}).Return(nil).Once()
+
+	mockRead := func(returnedDigest string, times int) {
+		rdata := []string{"60485 13 2 " + returnedDigest}
+		client.DNS.On("GetRecord", testutils.MockContext, recordRequest).
+			Return(&dns.GetRecordResponse{
+				Name: "child.exampleterraform.io", RecordType: "DS", TTL: 300, Target: rdata,
+			}, nil).Times(times)
+		client.DNS.On("ParseRData", testutils.MockContext, "DS", rdata).
+			Return(map[string]interface{}{
+				"target":      []string{},
+				"keytag":      60485,
+				"algorithm":   13,
+				"digest_type": 2,
+				"digest":      returnedDigest,
+			}).Times(times)
+		client.DNS.On("ProcessRdata", testutils.MockContext, rdata, "DS").
+			Return(rdata).Times(times)
+	}
+
+	// Read after create and plan.
+	mockRead(apiDigest, 3)
+	// Refresh must preserve state when the API changes only letter case.
+	mockRead(strings.ToLower(apiDigest), 2)
+	// Plan a genuine digest change.
+	mockRead(apiDigest, 1)
+
+	// Delete.
+	client.DNS.On("DeleteRecord", testutils.MockContext, dns.DeleteRecordRequest{
+		Zone: "exampleterraform.io", Name: "child.exampleterraform.io", RecordType: "DS", RecLock: []bool{false},
+	}).Return(nil).Once()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutils.NewTestProtoV6SDKProviderFactory(client, newSubproviderWithConfig(testSubproviderConfig())),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check:  stateChecker,
+			},
+			{
+				Config:   config,
+				PlanOnly: true,
+			},
+			{
+				RefreshState: true,
+				Check:        stateChecker,
+			},
+			{
+				Config:             strings.ReplaceAll(config, configuredDigest, strings.Repeat("f", 64)),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+			},
+		},
+	})
+
+	client.DNS.AssertExpectations(t)
+}
+
+func testDSRecordNumericFields(t *testing.T, config string, keytag, algorithm, digestType int) {
+	t.Helper()
+	client := edgegrid.NewTestClient()
+	recordRequest := dns.GetRecordRequest{
+		Zone: "exampleterraform.io", Name: "child.exampleterraform.io", RecordType: "DS",
+	}
+	digest := "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"
+	initialRdata := []string{fmt.Sprintf("%d %d %d %s", keytag, algorithm, digestType, digest)}
+	zeroRdata := []string{"0 0 0 " + digest}
+	baseChecker := test.NewStateChecker("akamai_dns_record.ds_record").
+		CheckEqualBatch("", test.AttributeBatch{
+			"id":         "exampleterraform.io#child.exampleterraform.io#DS",
+			"zone":       "exampleterraform.io",
+			"name":       "child.exampleterraform.io",
+			"recordtype": "DS",
+			"ttl":        "300",
+			"digest":     digest,
+			"target.#":   "0",
+		}).CheckMissing("active")
+
+	// Create.
+	client.DNS.On("GetRecord", testutils.MockContext, recordRequest).
+		Return(nil, &dns.Error{StatusCode: http.StatusNotFound}).Once()
+	client.DNS.On("CreateRecord", testutils.MockContext, dns.CreateRecordRequest{
+		Zone: "exampleterraform.io",
+		Record: &dns.RecordBody{
+			Name: "child.exampleterraform.io", RecordType: "DS", TTL: ptr.To(300), Target: initialRdata,
+		},
+		RecLock: []bool{false},
+	}).Return(nil).Once()
+
+	// Read.
+	willUpdate := keytag != 0 || algorithm != 0 || digestType != 0
+	initialReads, initialParses := 2, 2
+	if willUpdate {
+		initialReads, initialParses = 4, 3
+	}
+	client.DNS.On("GetRecord", testutils.MockContext, recordRequest).
+		Return(&dns.GetRecordResponse{
+			Name: "child.exampleterraform.io", RecordType: "DS", TTL: 300, Target: initialRdata,
+		}, nil).Times(initialReads)
+	client.DNS.On("ParseRData", testutils.MockContext, "DS", initialRdata).
+		Return(map[string]any{
+			"target": []string{}, "keytag": keytag, "algorithm": algorithm, "digest_type": digestType, "digest": digest,
+		}).Times(initialParses)
+	client.DNS.On("ProcessRdata", testutils.MockContext, initialRdata, "DS").Return(initialRdata).Times(initialReads)
+
+	if willUpdate {
+		// Update.
+		client.DNS.On("UpdateRecord", testutils.MockContext, dns.UpdateRecordRequest{
+			Zone: "exampleterraform.io",
+			Record: &dns.RecordBody{
+				Name: "child.exampleterraform.io", RecordType: "DS", TTL: ptr.To(300), Target: zeroRdata,
+			},
+			RecLock: []bool{false},
+		}).Return(nil).Once()
+
+		// Read.
+		client.DNS.On("GetRecord", testutils.MockContext, recordRequest).
+			Return(&dns.GetRecordResponse{
+				Name: "child.exampleterraform.io", RecordType: "DS", TTL: 300, Target: zeroRdata,
+			}, nil).Twice()
+		client.DNS.On("ParseRData", testutils.MockContext, "DS", zeroRdata).
+			Return(map[string]any{
+				"target": []string{}, "keytag": 0, "algorithm": 0, "digest_type": 0, "digest": digest,
+			}).Twice()
+		client.DNS.On("ProcessRdata", testutils.MockContext, zeroRdata, "DS").Return(zeroRdata).Twice()
+	}
+
+	// Delete.
+	client.DNS.On("DeleteRecord", testutils.MockContext, dns.DeleteRecordRequest{
+		Zone: "exampleterraform.io", Name: "child.exampleterraform.io", RecordType: "DS", RecLock: []bool{false},
+	}).Return(nil).Once()
+
+	steps := []resource.TestStep{
+		{
+			Config: config,
+			Check: baseChecker.CheckEqualBatch("", test.AttributeBatch{
+				"keytag": fmt.Sprint(keytag), "algorithm": fmt.Sprint(algorithm), "digest_type": fmt.Sprint(digestType),
+			}).Build(),
+		},
+	}
+	if willUpdate {
+		steps = append(steps, resource.TestStep{
+			Config: strings.NewReplacer("65535", "0", "255", "0").Replace(config),
+			Check: baseChecker.CheckEqualBatch("", test.AttributeBatch{
+				"keytag": "0", "algorithm": "0", "digest_type": "0",
+			}).Build(),
+		})
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutils.NewTestProtoV6SDKProviderFactory(client, newSubproviderWithConfig(testSubproviderConfig())),
+		Steps:                    steps,
+	})
+	client.DNS.AssertExpectations(t)
+}
+
+func testDSRecordNumericFieldError(t *testing.T, field, value, expectedError string) {
+	t.Helper()
+	client := edgegrid.NewTestClient()
+	config := testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/ds_numeric_fields.tf")
+	replacement := ""
+	if value != "" {
+		replacement = "  " + field + " = " + value
+	}
+	config = regexp.MustCompile(`(?m)^  `+field+`\s*=.*$`).ReplaceAllString(config, replacement)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutils.NewTestProtoV6SDKProviderFactory(client, newSubproviderWithConfig(testSubproviderConfig())),
+		Steps: []resource.TestStep{
+			{
+				Config:      config,
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(strings.ReplaceAll(regexp.QuoteMeta(expectedError), " ", `\s+`)),
+			},
+		},
+	})
+	client.DNS.AssertExpectations(t)
+}
+
+func testDSRecordComputedNumericFieldError(t *testing.T, field, value, expectedError string) {
+	t.Helper()
+	client := edgegrid.NewTestClient()
+	config := testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/ds_numeric_fields_computed.tf")
+	config = regexp.MustCompile(`(?m)^    `+field+`\s*=.*$`).ReplaceAllString(config, "    "+field+" = "+value)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutils.NewTestProtoV6SDKProviderFactory(client, newSubproviderWithConfig(testSubproviderConfig())),
+		Steps: []resource.TestStep{
+			{
+				Config:      config,
+				ExpectError: regexp.MustCompile(strings.ReplaceAll(regexp.QuoteMeta(expectedError), " ", `\s+`)),
+			},
+		},
+	})
+	client.DNS.AssertExpectations(t)
 }
 
 func TestDnsRecordImport(t *testing.T) {
@@ -2372,6 +2918,214 @@ func TestMXRecord(t *testing.T) {
 	}
 }
 
+func TestDNSKEYRecordValidation(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		flags         int
+		omitFlags     bool
+		protocol      int
+		omitProtocol  bool
+		algorithm     int
+		expectedError string
+	}{
+		"omitted flags": {omitFlags: true, protocol: 3, algorithm: 8},
+		"flags zero":    {flags: 0, protocol: 3, algorithm: 8},
+		"zone key":      {flags: 256, protocol: 3, algorithm: 8},
+		"secure entry":  {flags: 257, protocol: 3, algorithm: 8},
+		"invalid flags one": {
+			flags:         1,
+			protocol:      3,
+			algorithm:     8,
+			expectedError: "configuration argument flags for DNSKEY must be 0, 256, or 257, got 1",
+		},
+		"invalid flags 258": {
+			flags:         258,
+			protocol:      3,
+			algorithm:     8,
+			expectedError: "configuration argument flags for DNSKEY must be 0, 256, or 257, got 258",
+		},
+		"negative flags": {
+			flags:         -1,
+			protocol:      3,
+			algorithm:     8,
+			expectedError: "configuration argument flags for DNSKEY must be 0, 256, or 257, got -1",
+		},
+		"algorithm zero":              {flags: 256, protocol: 3, algorithm: 0},
+		"algorithm minimum positive":  {flags: 256, protocol: 3, algorithm: 1},
+		"algorithm assigned value 10": {flags: 256, protocol: 3, algorithm: 10},
+		"algorithm maximum":           {flags: 256, protocol: 3, algorithm: 255},
+		"negative algorithm": {
+			flags:         256,
+			protocol:      3,
+			algorithm:     -1,
+			expectedError: "configuration argument algorithm must be between 0 and 255 for DNSKEY, got -1",
+		},
+		"algorithm above maximum": {
+			flags:         256,
+			protocol:      3,
+			algorithm:     256,
+			expectedError: "configuration argument algorithm must be between 0 and 255 for DNSKEY, got 256",
+		},
+		"protocol zero":    {flags: 256, protocol: 0, algorithm: 8},
+		"protocol maximum": {flags: 256, protocol: 255, algorithm: 8},
+		"omitted protocol": {
+			flags:         256,
+			omitProtocol:  true,
+			algorithm:     8,
+			expectedError: "Configuration argument protocol must be set for DNSKEY",
+		},
+		"negative protocol": {
+			flags:         256,
+			protocol:      -1,
+			algorithm:     8,
+			expectedError: "configuration argument protocol must be between 0 and 255 for DNSKEY, got -1",
+		},
+		"protocol above maximum": {
+			flags:         256,
+			protocol:      256,
+			algorithm:     8,
+			expectedError: "configuration argument protocol must be between 0 and 255 for DNSKEY, got 256",
+		},
+	}
+
+	for name, testCase := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			client := edgegrid.NewTestClient()
+			variables := testconfig.Variables{"algorithm": testconfig.IntegerVariable(testCase.algorithm)}
+			if !testCase.omitFlags {
+				variables["flags"] = testconfig.IntegerVariable(testCase.flags)
+			}
+			if !testCase.omitProtocol {
+				variables["protocol"] = testconfig.IntegerVariable(testCase.protocol)
+			}
+
+			step := resource.TestStep{
+				Config:          testutils.LoadFixtureString(t, "testdata/TestResDnsRecord/dnskey/validation.tf"),
+				ConfigVariables: variables,
+			}
+			if testCase.expectedError != "" {
+				step.ExpectError = regexp.MustCompile(strings.ReplaceAll(regexp.QuoteMeta(testCase.expectedError), " ", `\s+`))
+			} else {
+				zone := "exampleterraform.io"
+				target := []string{fmt.Sprintf("%d %d %d AQAB", testCase.flags, testCase.protocol, testCase.algorithm)}
+				request := dns.GetRecordRequest{Zone: zone, Name: zone, RecordType: RRTypeDnskey}
+				dnsClient := dns.Client(session.Must(session.New()))
+
+				client.DNS.On("GetRecord", testutils.MockContext, request).
+					Return(nil, &dns.Error{StatusCode: http.StatusNotFound}).Once()
+				client.DNS.On("CreateRecord", testutils.MockContext, dns.CreateRecordRequest{
+					Record: &dns.RecordBody{
+						Name:       zone,
+						RecordType: RRTypeDnskey,
+						TTL:        ptr.To(300),
+						Target:     target,
+					},
+					Zone:    zone,
+					RecLock: []bool{false},
+				}).Return(nil).Once()
+				client.DNS.On("GetRecord", testutils.MockContext, request).
+					Return(&dns.GetRecordResponse{Name: zone, RecordType: RRTypeDnskey, TTL: 300, Target: target}, nil).Times(2)
+				client.DNS.On("ParseRData", testutils.MockContext, RRTypeDnskey, target).
+					Return(dnsClient.ParseRData(context.Background(), RRTypeDnskey, target)).Times(2)
+				client.DNS.On("ProcessRdata", testutils.MockContext, target, RRTypeDnskey).
+					Return(dnsClient.ProcessRdata(context.Background(), target, RRTypeDnskey)).Times(2)
+				client.DNS.On("DeleteRecord", testutils.MockContext, dns.DeleteRecordRequest{
+					Zone: zone, Name: zone, RecordType: RRTypeDnskey, RecLock: []bool{false},
+				}).Return(nil).Once()
+
+				resourceName := "akamai_dns_record.dnskey_record"
+				step.Check = test.NewStateChecker(resourceName).
+					CheckEqual("flags", fmt.Sprint(testCase.flags)).
+					CheckEqual("protocol", fmt.Sprint(testCase.protocol)).
+					CheckEqual("algorithm", fmt.Sprint(testCase.algorithm)).
+					Build()
+			}
+
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: testutils.NewTestProtoV6SDKProviderFactory(client, newSubproviderWithConfig(testSubproviderConfig())),
+				Steps:                    []resource.TestStep{step},
+			})
+			client.DNS.AssertExpectations(t)
+		})
+	}
+}
+
+func TestDNSKEYProtocolValidation(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		recordType       string
+		protocol         cty.Value
+		expectedSeverity diag.Severity
+		expectedSummary  string
+		expectedDetail   string
+	}{
+		"DNSKEY protocol 3": {
+			recordType: RRTypeDnskey,
+			protocol:   cty.NumberIntVal(3),
+		},
+		"DNSKEY protocol other than 3": {
+			recordType:       RRTypeDnskey,
+			protocol:         cty.NumberIntVal(2),
+			expectedSeverity: diag.Warning,
+			expectedSummary:  "DNSKEY protocol should be 3",
+			expectedDetail:   "Configured DNSKEY protocol is 2; other values may be rejected by DNS servers.",
+		},
+		"DNSKEY protocol zero": {
+			recordType:       RRTypeDnskey,
+			protocol:         cty.NumberIntVal(0),
+			expectedSeverity: diag.Warning,
+			expectedSummary:  "DNSKEY protocol should be 3",
+			expectedDetail:   "Configured DNSKEY protocol is 0; other values may be rejected by DNS servers.",
+		},
+		"other record type": {
+			recordType: RRTypeA,
+			protocol:   cty.NumberIntVal(2),
+		},
+		"DNSKEY protocol omitted": {
+			recordType:       RRTypeDnskey,
+			protocol:         cty.NullVal(cty.Number),
+			expectedSeverity: diag.Error,
+			expectedSummary:  "DNSKEY protocol is required",
+			expectedDetail:   "Configuration argument protocol must be set for DNSKEY",
+		},
+		"DNSKEY protocol unknown": {
+			recordType: RRTypeDnskey,
+			protocol:   cty.UnknownVal(cty.Number),
+		},
+	}
+
+	validateConfig := resourceDNSv2Record(dnsRecordResourceConfig{}).ValidateRawResourceConfigFuncs[0]
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			req := schema.ValidateResourceConfigFuncRequest{
+				RawConfig: cty.ObjectVal(map[string]cty.Value{
+					"recordtype": cty.StringVal(test.recordType),
+					"protocol":   test.protocol,
+				}),
+			}
+			resp := &schema.ValidateResourceConfigFuncResponse{}
+			validateConfig(context.Background(), req, resp)
+
+			if test.expectedSummary == "" {
+				require.Empty(t, resp.Diagnostics)
+				return
+			}
+
+			require.Len(t, resp.Diagnostics, 1)
+			assert.Equal(t, test.expectedSeverity, resp.Diagnostics[0].Severity)
+			assert.Equal(t, test.expectedSummary, resp.Diagnostics[0].Summary)
+			assert.Equal(t, test.expectedDetail, resp.Diagnostics[0].Detail)
+			assert.Equal(t, cty.GetAttrPath("protocol"), resp.Diagnostics[0].AttributePath)
+		})
+	}
+}
+
 func TestTargetDiffSuppress(t *testing.T) {
 	t.Parallel()
 	t.Run("target is computed and recordType is AAAA", func(t *testing.T) {
@@ -2379,6 +3133,157 @@ func TestTargetDiffSuppress(t *testing.T) {
 		config := schema.TestResourceDataRaw(t, getResourceDNSRecordSchema(), map[string]interface{}{"recordtype": "AAAA"})
 		assert.False(t, dnsRecordTargetSuppress("target.#", "0", "", config))
 	})
+}
+
+func TestBindRecordHinfoAndRpWhitespace(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		recordType string
+		fields     map[string]any
+		expected   string
+	}{
+		"HINFO without whitespace is unchanged": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": "intel", "software": "LINUX"},
+			expected:   "intel LINUX",
+		},
+		"HINFO with whitespace is quoted": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": "intel 386", "software": "LINUX"},
+			expected:   `"intel 386" LINUX`,
+		},
+		"HINFO with whitespace in both fields is quoted": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": "intel 386", "software": "LINUX 5.4"},
+			expected:   `"intel 386" "LINUX 5.4"`,
+		},
+		"HINFO already quoted is unchanged": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": `"intel 386"`, "software": `"LINUX"`},
+			expected:   `"intel 386" "LINUX"`,
+		},
+		"HINFO with legacy escaped quotes is still handled": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": `\"intel\"`, "software": `\"LINUX\"`},
+			expected:   `"intel" "LINUX"`,
+		},
+		"HINFO with inner quotes is quoted and escaped": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": "intel", "software": `Debian "Bookworm" 12`},
+			expected:   `intel "Debian \"Bookworm\" 12"`,
+		},
+		"HINFO with trailing inner quote is quoted and escaped": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": "intel", "software": `Debian "Bookworm"`},
+			expected:   `intel "Debian \"Bookworm\""`,
+		},
+		"HINFO with backslash and whitespace has the backslash escaped": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": `a\b c`, "software": "LINUX"},
+			expected:   `"a\\b c" LINUX`,
+		},
+		"HINFO already quoted with escaped inner quotes is unchanged": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": "intel", "software": `"Debian \"Bookworm\" 12"`},
+			expected:   `intel "Debian \"Bookworm\" 12"`,
+		},
+		"HINFO with several quoted tokens is treated as a single value": {
+			recordType: RRTypeHinfo,
+			fields:     map[string]any{"hardware": "intel", "software": `"a" "b"`},
+			expected:   `intel "\"a\" \"b\""`,
+		},
+		"RP without whitespace gets dot suffix": {
+			recordType: RRTypeRp,
+			fields:     map[string]any{"mailbox": "host.example.com", "txt": "text.example.com"},
+			expected:   "host.example.com. text.example.com.",
+		},
+		"RP with whitespace is escaped": {
+			recordType: RRTypeRp,
+			fields:     map[string]any{"mailbox": "host master.example.com", "txt": "text.example.com"},
+			expected:   `host\ master.example.com. text.example.com.`,
+		},
+		"RP with whitespace in both fields is escaped": {
+			recordType: RRTypeRp,
+			fields:     map[string]any{"mailbox": "host master.example.com", "txt": "text 1.example.com"},
+			expected:   `host\ master.example.com. text\ 1.example.com.`,
+		},
+		"RP already escaped is not escaped twice": {
+			recordType: RRTypeRp,
+			fields:     map[string]any{"mailbox": `host\ master.example.com.`, "txt": "text.example.com."},
+			expected:   `host\ master.example.com. text.example.com.`,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			raw := map[string]any{
+				"zone":       "example.com",
+				"name":       "rec.example.com",
+				"recordtype": tc.recordType,
+				"ttl":        300,
+			}
+			for k, v := range tc.fields {
+				raw[k] = v
+			}
+			d := schema.TestResourceDataRaw(t, getResourceDNSRecordSchema(), raw)
+
+			body, err := bindRecord(context.Background(), nil, d, akalog.NOPLogger())
+			require.NoError(t, err)
+			assert.Equal(t, []string{tc.expected}, body.Target)
+		})
+	}
+}
+
+func TestDNSRecordFieldQuotedValueSuppress(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		old, new string
+		expected bool
+	}{
+		"same value":                        {"intel", "intel", true},
+		"API adds quotes to a single word":  {`"intel"`, "intel", true},
+		"quoted value with whitespace":      {`"intel 386"`, "intel 386", true},
+		"inner quotes":                      {`"Debian \"Bookworm\" 12"`, `Debian "Bookworm" 12`, true},
+		"trailing inner quote":              {`"Debian \"Bookworm\""`, `Debian "Bookworm"`, true},
+		"inner backslash":                   {`"a\\b c"`, `a\b c`, true},
+		"several quoted tokens":             {`"\"a\" \"b\""`, `"a" "b"`, true},
+		"different value with inner quotes": {`"Debian \"Bookworm\" 12"`, `Debian "Trixie" 13`, false},
+		"missing inner quotes in config":    {`"Debian \"Bookworm\" 12"`, "Debian Bookworm 12", false},
+		"different plain values":            {`"intel"`, "amd", false},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.expected, dnsRecordFieldQuotedValueSuppress("", tc.old, tc.new, nil))
+		})
+	}
+}
+
+func TestDNSRecordFieldEscapedDotSuffixSuppress(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		old, new string
+		expected bool
+	}{
+		"same value":                         {"host.example.com", "host.example.com", true},
+		"dot suffix difference":              {"host.example.com.", "host.example.com", true},
+		"API decimal escape vs plain space":  {`host\032master.example.com.`, "host master.example.com", true},
+		"backslash escaped vs plain space":   {`host\ master.example.com.`, "host master.example.com", true},
+		"decimal escape vs backslash escape": {`host\032master.example.com.`, `host\ master.example.com`, true},
+		"different values":                   {`host\032master.example.com.`, "host other.example.com", false},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.expected, dnsRecordFieldEscapedDotSuffixSuppress("", tc.old, tc.new, nil))
+		})
+	}
 }
 
 func TestDiffQuotedDNSRecordTXT(t *testing.T) {

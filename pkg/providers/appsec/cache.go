@@ -17,10 +17,11 @@ func getCached[List any, Item any](
 	onDisabled func() (*Item, error),
 	fetch func() (*List, error),
 	filter func(*List) (*Item, error),
+	passedCache *cache.Cache,
 ) (*Item, error) {
 	list := new(List)
 
-	err := cache.Get(cache.BucketName(SubproviderName), cacheKey, list)
+	err := passedCache.Get(cache.BucketName(SubproviderName), cacheKey, list)
 	if errors.Is(err, cache.ErrDisabled) {
 		return onDisabled()
 	}
@@ -37,7 +38,7 @@ func getCached[List any, Item any](
 
 	// The first Get skips the lock when data is already cached.
 	// The second Get skips a redundant fetch when another goroutine cached it while you were waiting for the lock.
-	err = cache.Get(cache.BucketName(SubproviderName), cacheKey, list)
+	err = passedCache.Get(cache.BucketName(SubproviderName), cacheKey, list)
 	if err == nil {
 		return filter(list)
 	}
@@ -54,7 +55,7 @@ func getCached[List any, Item any](
 		return nil, err
 	}
 
-	if err = cache.Set(cache.BucketName(SubproviderName), cacheKey, list); err != nil && !errors.Is(err, cache.ErrDisabled) {
+	if err = passedCache.Set(cache.BucketName(SubproviderName), cacheKey, list); err != nil && !errors.Is(err, cache.ErrDisabled) {
 		logger.Errorf("error caching into cache: %s", err.Error())
 		return nil, err
 	}

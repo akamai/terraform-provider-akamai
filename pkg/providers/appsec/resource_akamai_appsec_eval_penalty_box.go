@@ -65,7 +65,7 @@ func resourceEvalPenaltyBoxCreate(ctx context.Context, d *schema.ResourceData, m
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "evalPenaltyBox", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "evalPenaltyBox", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -115,7 +115,7 @@ func resourceEvalPenaltyBoxRead(ctx context.Context, d *schema.ResourceData, m i
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -163,7 +163,7 @@ func resourceEvalPenaltyBoxUpdate(ctx context.Context, d *schema.ResourceData, m
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "evalPenaltyBox", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "evalPenaltyBox", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -208,7 +208,7 @@ func resourceEvalPenaltyBoxDelete(ctx context.Context, d *schema.ResourceData, m
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "evalPenaltyBox", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "evalPenaltyBox", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}

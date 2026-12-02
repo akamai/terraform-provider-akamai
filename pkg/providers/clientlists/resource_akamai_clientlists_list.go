@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"reflect"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/clientlists"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/tf"
@@ -18,6 +20,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
+
+// expirationDateFormat is the format in which the API returns item expiration date, e.g. "2028-09-06T15:58:39.225+00:00".
+const expirationDateFormat = "2006-01-02T15:04:05.000-07:00"
 
 func resourceClientList() *schema.Resource {
 	return &schema.Resource{
@@ -121,8 +126,11 @@ func resourceClientList() *schema.Resource {
 						"expiration_date": {
 							Type:        schema.TypeString,
 							Optional:    true,
-							Description: "The item expiration date.",
+							Description: "The item expiration date in ISO 8601 date-time format, e.g., '2028-09-06T15:58:39.225Z' or '2028-09-06T15:58:39.225+00:00'.",
 							Default:     "",
+							StateFunc: func(v any) string {
+								return normalizeExpirationDate(fmt.Sprint(v))
+							},
 						},
 					},
 				},
@@ -131,7 +139,7 @@ func resourceClientList() *schema.Resource {
 	}
 }
 
-func resourceClientListRead(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
+func resourceClientListRead(ctx context.Context, d *schema.ResourceData, m any) diag.Diagnostics {
 	metaInfo := meta.Must(m)
 	client := metaInfo.Client().GetClientLists()
 	logger := metaInfo.Log("CLIENTLIST", "resourceClientListRead")
@@ -173,7 +181,7 @@ func resourceClientListRead(ctx context.Context, d *schema.ResourceData, m inter
 		return diags
 	}
 
-	fields := map[string]interface{}{
+	fields := map[string]any{
 		"contract_id": list.ContractID,
 		"group_id":    list.GroupID,
 		"name":        list.Name,
@@ -193,7 +201,7 @@ func resourceClientListRead(ctx context.Context, d *schema.ResourceData, m inter
 	return nil
 }
 
-func resourceClientListCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
+func resourceClientListCreate(ctx context.Context, d *schema.ResourceData, m any) diag.Diagnostics {
 	metaInfo := meta.Must(m)
 	client := metaInfo.Client().GetClientLists()
 	logger := metaInfo.Log("CLIENTLIST", "resourceClientListCreate")
@@ -230,7 +238,7 @@ func resourceClientListCreate(ctx context.Context, d *schema.ResourceData, m int
 	return resourceClientListRead(ctx, d, m)
 }
 
-func resourceClientListUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
+func resourceClientListUpdate(ctx context.Context, d *schema.ResourceData, m any) diag.Diagnostics {
 	metaInfo := meta.Must(m)
 	client := metaInfo.Client().GetClientLists()
 	logger := metaInfo.Log("CLIENTLIST", "resourceClientListUpdate")
@@ -289,7 +297,7 @@ func resourceClientListUpdate(ctx context.Context, d *schema.ResourceData, m int
 	return resourceClientListRead(ctx, d, m)
 }
 
-func resourceClientListDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
+func resourceClientListDelete(ctx context.Context, d *schema.ResourceData, m any) diag.Diagnostics {
 	metaInfo := meta.Must(m)
 	client := metaInfo.Client().GetClientLists()
 	logger := metaInfo.Log("CLIENTLIST", "resourceClientListDelete")
@@ -358,7 +366,7 @@ func getClientListAttr(d *schema.ResourceData) (*clientListAttrs, error) {
 	}
 	items := make([]clientlists.ListItemPayload, 0, itemsSet.Len())
 	for _, v := range itemsSet.List() {
-		itemMap := v.(map[string]interface{})
+		itemMap := v.(map[string]any)
 		items = append(items, buildItemPayload(itemMap, listType))
 	}
 
@@ -418,7 +426,7 @@ func getListItemsUpdateReq(list clientlists.GetClientListResponse, d *schema.Res
 func buildConfigItemsMap(itemsSet *schema.Set, listType string, isRequestHeaderNameValue bool) map[string]clientlists.ListItemPayload {
 	result := make(map[string]clientlists.ListItemPayload, itemsSet.Len())
 	for _, v := range itemsSet.List() {
-		itemMap := v.(map[string]interface{})
+		itemMap := v.(map[string]any)
 		payload := buildItemPayload(itemMap, listType)
 		result[configItemID(itemMap, isRequestHeaderNameValue)] = payload
 	}
@@ -433,7 +441,7 @@ func buildListItemsMap(items []clientlists.ListItemContent, isRequestHeaderNameV
 	return result
 }
 
-func configItemID(item map[string]interface{}, isRequestHeaderNameValue bool) string {
+func configItemID(item map[string]any, isRequestHeaderNameValue bool) string {
 	if isRequestHeaderNameValue {
 		return item["key"].(string)
 	}
@@ -456,15 +464,15 @@ func toDeletePayload(item clientlists.ListItemContent, isRequestHeaderNameValue 
 
 func shouldUpdateItem(a clientlists.ListItemPayload, b clientlists.ListItemContent, isKeyValuesItem bool) bool {
 	if isKeyValuesItem {
-		return a.Key != b.Key ||
-			!isEqual(a.Values, b.Values) ||
-			a.Description != b.Description ||
-			a.ExpirationDate != b.ExpirationDate ||
-			!isEqual(a.Tags, b.Tags)
+		if a.Key != b.Key || !isEqual(a.Values, b.Values) {
+			return true
+		}
+	} else if a.Value != b.Value {
+		return true
 	}
-	return a.Value != b.Value ||
-		a.Description != b.Description ||
-		a.ExpirationDate != b.ExpirationDate ||
+
+	return a.Description != b.Description ||
+		!isSameExpirationDate(a.ExpirationDate, b.ExpirationDate) ||
 		!isEqual(a.Tags, b.Tags)
 }
 
@@ -497,9 +505,9 @@ func validateItemsUniqueness(ctx context.Context, d *schema.ResourceData, client
 		return diags
 	}
 
-	values := map[string]interface{}{}
+	values := map[string]any{}
 	for _, v := range itemsSet.List() {
-		itemMap := v.(map[string]interface{})
+		itemMap := v.(map[string]any)
 
 		var value, duplicateFieldName string
 		if isKeyValuesItem(listType) {
@@ -526,24 +534,42 @@ func validateItemsUniqueness(ctx context.Context, d *schema.ResourceData, client
 	return nil
 }
 
-func validateItems(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+func validateItems(_ context.Context, d *schema.ResourceDiff, _ any) error {
 	listType := d.Get("type").(string)
 	isKeyValuesItem := isKeyValuesItem(listType)
 
 	var errs []error
 	for _, v := range d.Get("items").(*schema.Set).List() {
-		item := v.(map[string]interface{})
+		item := v.(map[string]any)
 		if isKeyValuesItem {
 			errs = append(errs, validateKeyValuesItem(item))
 		} else {
 			errs = append(errs, validateValueItem(item))
 		}
+		errs = append(errs, validateExpirationDate(item))
 	}
 
 	return errors.Join(errs...)
 }
 
-func validateKeyValuesItem(item map[string]interface{}) error {
+func validateExpirationDate(item map[string]any) error {
+	expirationDate := item["expiration_date"].(string)
+	if expirationDate == "" {
+		return nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, expirationDate)
+	if err != nil {
+		return fmt.Errorf("invalid item: field 'expiration_date' must be in ISO 8601 date-time format (e.g., '2028-09-06T15:58:39.225Z' or '2028-09-06T15:58:39.225+00:00'); got '%s'", expirationDate)
+	}
+	// The API supports only millisecond precision, and the value is normalized to it, so finer precision is rejected
+	// rather than silently truncated.
+	if t.Nanosecond()%int(time.Millisecond) != 0 {
+		return fmt.Errorf("invalid item: field 'expiration_date' must not be more precise than milliseconds (e.g., '2028-09-06T15:58:39.225Z'); got '%s'", expirationDate)
+	}
+	return nil
+}
+
+func validateKeyValuesItem(item map[string]any) error {
 	key := item["key"].(string)
 	value := item["value"].(string)
 	valuesSet := item["values"].(*schema.Set)
@@ -561,7 +587,7 @@ func validateKeyValuesItem(item map[string]interface{}) error {
 	return errors.Join(errs...)
 }
 
-func validateValueItem(item map[string]interface{}) error {
+func validateValueItem(item map[string]any) error {
 	key := item["key"].(string)
 	value := item["value"].(string)
 	valuesSet := item["values"].(*schema.Set)
@@ -579,7 +605,7 @@ func validateValueItem(item map[string]interface{}) error {
 	return errors.Join(errs...)
 }
 
-func markVersionComputedIfListModified(_ context.Context, d *schema.ResourceDiff, m interface{}) error {
+func markVersionComputedIfListModified(_ context.Context, d *schema.ResourceDiff, m any) error {
 	metaInfo := meta.Must(m)
 	logger := metaInfo.Log("CLIENTLIST", "markVersionComputedIfListModified")
 
@@ -603,7 +629,7 @@ func markVersionComputedIfListModified(_ context.Context, d *schema.ResourceDiff
 }
 
 // isVersionUpdateRequired determines if list version update is required based on items changes
-func isVersionUpdateRequired(oldValue, newValue interface{}, isKeyValues bool) (bool, error) {
+func isVersionUpdateRequired(oldValue, newValue any, isKeyValues bool) (bool, error) {
 	if oldValue == nil || newValue == nil {
 		return oldValue != newValue, nil
 	}
@@ -652,22 +678,34 @@ func isVersionUpdateRequired(oldValue, newValue interface{}, isKeyValues bool) (
 func buildVersionComparisonMap(items *schema.Set, isKeyValues bool) map[string]string {
 	res := make(map[string]string, items.Len())
 	for _, v := range items.List() {
-		item := v.(map[string]interface{})
+		item := v.(map[string]any)
 		var id, signature string
 		if isKeyValues {
 			id, _ = item["key"].(string)
 			// Include sorted values to detect changes in values field for key-value items (e.g. REQUEST_HEADER_NAME_VALUE)
 			values := tf.SetToStringSlice(item["values"].(*schema.Set))
 			sort.Strings(values)
-			signature = fmt.Sprintf("%s|%s", item["expiration_date"].(string), strings.Join(values, ","))
+			signature = fmt.Sprintf("%s|%s", normalizeExpirationDate(item["expiration_date"].(string)), strings.Join(values, ","))
 		} else {
 			id, _ = item["value"].(string)
-			signature = item["expiration_date"].(string)
+			signature = normalizeExpirationDate(item["expiration_date"].(string))
 		}
 		res[id] = signature
 	}
 
 	return res
+}
+
+func normalizeExpirationDate(value string) string {
+	t, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		return value
+	}
+	return t.UTC().Format(expirationDateFormat)
+}
+
+func isSameExpirationDate(a, b string) bool {
+	return normalizeExpirationDate(a) == normalizeExpirationDate(b)
 }
 
 func createTranslateUsernamesRequest(d *schema.ResourceData) (clientlists.TranslateUsernamesRequest, error) {
@@ -677,7 +715,7 @@ func createTranslateUsernamesRequest(d *schema.ResourceData) (clientlists.Transl
 	}
 	usernames := make(clientlists.TranslateUsernamesRequest, 0, itemsSet.Len())
 	for _, v := range itemsSet.List() {
-		itemMap := v.(map[string]interface{})
+		itemMap := v.(map[string]any)
 		if isUserID(itemMap["value"].(string)) {
 			continue
 		}
@@ -711,7 +749,7 @@ func shouldUseUsername(d *schema.ResourceData, value string) bool {
 	}
 
 	for _, item := range items {
-		v := item.(map[string]interface{})["value"].(string)
+		v := item.(map[string]any)["value"].(string)
 		if value == v && !isUserID(v) {
 			return true
 		}
@@ -719,8 +757,8 @@ func shouldUseUsername(d *schema.ResourceData, value string) bool {
 	return false
 }
 
-func extractItems(ctx context.Context, d *schema.ResourceData, client clientlists.ClientLists, list *clientlists.GetClientListResponse) ([]interface{}, diag.Diagnostics) {
-	items := make([]interface{}, 0, len(list.Items))
+func extractItems(ctx context.Context, d *schema.ResourceData, client clientlists.ClientLists, list *clientlists.GetClientListResponse) ([]any, diag.Diagnostics) {
+	items := make([]any, 0, len(list.Items))
 	translatedUsernames, diags := translateUsernames(ctx, d, client)
 	if diags.HasError() {
 		return nil, diags
@@ -744,21 +782,21 @@ func extractItems(ctx context.Context, d *schema.ResourceData, client clientlist
 	return items, nil
 }
 
-func buildItem(itemContent clientlists.ListItemContent, listType clientlists.ClientListType) interface{} {
+func buildItem(itemContent clientlists.ListItemContent, listType clientlists.ClientListType) any {
 	if isKeyValuesItem(string(listType)) {
-		return map[string]interface{}{
+		return map[string]any{
 			"key":             itemContent.Key,
 			"values":          itemContent.Values,
 			"description":     itemContent.Description,
-			"expiration_date": itemContent.ExpirationDate,
+			"expiration_date": normalizeExpirationDate(itemContent.ExpirationDate),
 			"tags":            itemContent.Tags,
 		}
 	}
 
-	return map[string]interface{}{
+	return map[string]any{
 		"value":           itemContent.Value,
 		"description":     itemContent.Description,
-		"expiration_date": itemContent.ExpirationDate,
+		"expiration_date": normalizeExpirationDate(itemContent.ExpirationDate),
 		"tags":            itemContent.Tags,
 	}
 }
@@ -781,8 +819,14 @@ var keyValuesItemHashFn = schema.HashResource(&schema.Resource{Schema: map[strin
 }})
 
 // itemsHashFunc is a custom hash function for the items TypeSet.
-func itemsHashFunc(v interface{}) int {
-	m := v.(map[string]interface{})
+// The expiration_date is normalized before hashing, so that the same item from config and state
+// gets the same hash regardless of the expiration date format.
+func itemsHashFunc(v any) int {
+	m := v.(map[string]any)
+	if expirationDate, ok := m["expiration_date"].(string); ok {
+		m = maps.Clone(m)
+		m["expiration_date"] = normalizeExpirationDate(expirationDate)
+	}
 	key, _ := m["key"].(string)
 	if key != "" {
 		return keyValuesItemHashFn(m)
@@ -790,7 +834,7 @@ func itemsHashFunc(v interface{}) int {
 	return valueItemHashFn(m)
 }
 
-func buildItemPayload(itemMap map[string]interface{}, listType string) clientlists.ListItemPayload {
+func buildItemPayload(itemMap map[string]any, listType string) clientlists.ListItemPayload {
 	if isKeyValuesItem(listType) {
 		return clientlists.ListItemPayload{
 			Key:            itemMap["key"].(string),

@@ -392,8 +392,7 @@ func (r *clientCertificateThirdPartyResource) ModifyPlan(ctx context.Context, re
 			versionsToRemove = append(versionsToRemove, version.Version.ValueInt64())
 		}
 
-		err := checkStatus(ctx, r.Client.GetMTLSKeystore(), state.CertificateID.ValueInt64(), versionsToRemove)
-		if err != nil {
+		if err := checkStatus(ctx, r.Client.GetMTLSKeystore(), state.CertificateID.ValueInt64(), versionsToRemove); err != nil {
 			resp.Diagnostics.AddWarning("Versions deletion", err.Error())
 			return
 		}
@@ -443,8 +442,7 @@ func (r *clientCertificateThirdPartyResource) ModifyPlan(ctx context.Context, re
 			}
 		}
 		if len(versionsToRemove) > 0 {
-			err := checkStatus(ctx, r.Client.GetMTLSKeystore(), state.CertificateID.ValueInt64(), versionsToRemove)
-			if err != nil {
+			if err := checkStatus(ctx, r.Client.GetMTLSKeystore(), state.CertificateID.ValueInt64(), versionsToRemove); err != nil {
 				resp.Diagnostics.AddWarning("Versions deletion", err.Error())
 				return
 			}
@@ -586,6 +584,7 @@ func (r *clientCertificateThirdPartyResource) create(ctx context.Context, plan *
 	clientCertificateVersions, err := client.ListClientCertificateVersions(ctx, mtlskeystore.ListClientCertificateVersionsRequest{
 		CertificateID:               createClientCertificateResponse.CertificateID,
 		IncludeAssociatedProperties: true,
+		IncludeAssociations:         true,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to get client certificate versions. "+
@@ -665,6 +664,7 @@ func (r *clientCertificateThirdPartyResource) read(ctx context.Context, data *cl
 	clientCertificateVersions, err := client.ListClientCertificateVersions(ctx, mtlskeystore.ListClientCertificateVersionsRequest{
 		CertificateID:               data.CertificateID.ValueInt64(),
 		IncludeAssociatedProperties: true,
+		IncludeAssociations:         true,
 	})
 	if err != nil {
 		return err
@@ -716,6 +716,33 @@ func (r *clientCertificateThirdPartyResource) Update(ctx context.Context, req re
 func (r *clientCertificateThirdPartyResource) update(ctx context.Context, plan, oldState *clientCertificateThirdPartyResourceModel) error {
 	client := r.Client.GetMTLSKeystore()
 
+	var planVersions map[string]clientCertificateVersionModel
+	var oldStateVersions map[string]clientCertificateVersionModel
+
+	if diags := plan.Versions.ElementsAs(ctx, &planVersions, false); diags.HasError() {
+		return fmt.Errorf("failed to get plan versions: %v", diags)
+	}
+	if diags := oldState.Versions.ElementsAs(ctx, &oldStateVersions, false); diags.HasError() {
+		return fmt.Errorf("failed to get old state versions: %v", diags)
+	}
+
+	planKeys := extractVersionKeys(planVersions)
+	stateKeys := extractVersionKeys(oldStateVersions)
+	slices.Sort(planKeys)
+
+	versionsToRemove, versionsToAdd, stateVersions := filterVersionsToRemoveAndAdd(stateKeys, planKeys, oldStateVersions)
+	tflog.Debug(ctx, "Changes to be performed during the update", map[string]any{
+		"versionsToRemove": versionsToRemove,
+		"versionsToAdd":    versionsToAdd,
+		"stateVersions":    stateVersions,
+	})
+
+	if len(versionsToRemove) > 0 {
+		if err := checkStatus(ctx, client, oldState.CertificateID.ValueInt64(), versionsToRemove); err != nil {
+			return err
+		}
+	}
+
 	if oldState.hasNameChanged(plan) || oldState.haveNotificationEmailsChanged(plan) {
 		patchReq := mtlskeystore.PatchClientCertificateRequest{
 			CertificateID: oldState.CertificateID.ValueInt64(),
@@ -739,27 +766,6 @@ func (r *clientCertificateThirdPartyResource) update(ctx context.Context, plan, 
 			return fmt.Errorf("failed to update client certificate: %w", err)
 		}
 	}
-
-	var planVersions map[string]clientCertificateVersionModel
-	var oldStateVersions map[string]clientCertificateVersionModel
-
-	if diags := plan.Versions.ElementsAs(ctx, &planVersions, false); diags.HasError() {
-		return fmt.Errorf("failed to get plan versions: %v", diags)
-	}
-	if diags := oldState.Versions.ElementsAs(ctx, &oldStateVersions, false); diags.HasError() {
-		return fmt.Errorf("failed to get old state versions: %v", diags)
-	}
-
-	planKeys := extractVersionKeys(planVersions)
-	stateKeys := extractVersionKeys(oldStateVersions)
-	slices.Sort(planKeys)
-
-	versionsToRemove, versionsToAdd, stateVersions := filterVersionsToRemoveAndAdd(stateKeys, planKeys, oldStateVersions)
-	tflog.Debug(ctx, "Changes to be performed during the update", map[string]any{
-		"versionsToRemove": versionsToRemove,
-		"versionsToAdd":    versionsToAdd,
-		"stateVersions":    stateVersions,
-	})
 
 	if len(versionsToRemove) != 0 || len(versionsToAdd) != 0 {
 		if len(versionsToRemove) < len(stateKeys) {
@@ -790,6 +796,7 @@ func (r *clientCertificateThirdPartyResource) update(ctx context.Context, plan, 
 	clientCertificateVersions, err := client.ListClientCertificateVersions(ctx, mtlskeystore.ListClientCertificateVersionsRequest{
 		CertificateID:               plan.CertificateID.ValueInt64(),
 		IncludeAssociatedProperties: true,
+		IncludeAssociations:         true,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to get client certificate versions: %w", err)
@@ -888,6 +895,11 @@ func (r *clientCertificateThirdPartyResource) Delete(ctx context.Context, req re
 		return
 	}
 
+	if err := checkStatus(ctx, client, state.CertificateID.ValueInt64(), nil); err != nil {
+		resp.Diagnostics.AddError("Cannot Delete Client Certificate Versions", err.Error())
+		return
+	}
+
 	for version := range stateVersions {
 		if stateVersions[version].Status.ValueString() != "DELETE_PENDING" {
 			deleteMessage, err := client.DeleteClientCertificateVersion(ctx, mtlskeystore.DeleteClientCertificateVersionRequest{
@@ -968,7 +980,12 @@ func (r *clientCertificateThirdPartyResource) ImportState(ctx context.Context, r
 		return
 	}
 
-	if onlyOneVersionPendingDelete(ctx, client, certificateID, true, mtlskeystore.SignerThirdParty) {
+	onlyOnePendingDelete, err := onlyOneVersionPendingDelete(ctx, client, certificateID, mtlskeystore.SignerThirdParty)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to Get Client Certificate Versions", err.Error())
+		return
+	}
+	if onlyOnePendingDelete {
 		resp.Diagnostics.AddError("Certificate in Delete Pending State", fmt.Sprintf("The client certificate %d has only one version and it's in `DELETE_PENDING` state. In order to import this resource, rotate this client certificate first", certificateID))
 		return
 	}
@@ -1134,19 +1151,32 @@ func checkStatus(ctx context.Context, client mtlskeystore.MTLSKeystore, certific
 	clientCertificateVersions, err := client.ListClientCertificateVersions(ctx, mtlskeystore.ListClientCertificateVersionsRequest{
 		CertificateID:               certificateID,
 		IncludeAssociatedProperties: true,
+		IncludeAssociations:         true,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to get client certificate versions: %w", err)
 	}
+	return checkVersionAssociations(clientCertificateVersions.Versions, versionsToRemove)
+}
 
-	for _, version := range clientCertificateVersions.Versions {
-		if versionsToRemove != nil {
-			if !slices.Contains(versionsToRemove, version.Version) {
-				continue
-			}
+// checkVersionAssociations inspects pre-fetched versions and returns an error if any version
+// has active Property Manager or Delivery Manager associations that would block deletion.
+// Pass nil for versionsToRemove to check all versions.
+func checkVersionAssociations(versions []mtlskeystore.ClientCertificateVersion, versionsToRemove []int64) error {
+	for _, version := range versions {
+		if versionsToRemove != nil && !slices.Contains(versionsToRemove, version.Version) {
+			continue
 		}
 		if len(version.AssociatedProperties) > 0 {
-			return fmt.Errorf("cannot delete client certificate version %d with associated properties", version.Version)
+			return fmt.Errorf("cannot delete client certificate version %d: associated with %d Property Manager property(ies)", version.Version, len(version.AssociatedProperties))
+		}
+		if version.Associations != nil {
+			if len(version.Associations.Properties) > 0 {
+				return fmt.Errorf("cannot delete client certificate version %d: associated with %d Property Manager property(ies)", version.Version, len(version.Associations.Properties))
+			}
+			if len(version.Associations.Environments) > 0 {
+				return fmt.Errorf("cannot delete client certificate version %d: associated with %d Delivery Manager environment(s)", version.Version, len(version.Associations.Environments))
+			}
 		}
 	}
 	return nil

@@ -51,7 +51,8 @@ func (d *keyPropertiesDataSource) Metadata(_ context.Context, _ datasource.Metad
 // Schema is used to define data source's terraform schema
 func (d *keyPropertiesDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Cloud Access key properties",
+		Description:        "Cloud Access key properties",
+		DeprecationMessage: "This data source is deprecated. Use `akamai_cloudaccess_key_version_associations` instead.",
 		Attributes: map[string]schema.Attribute{
 			"access_key_name": schema.StringAttribute{
 				Description: "Name of the access key.",
@@ -144,7 +145,7 @@ func (data *keyPropertiesDataSourceModel) read(ctx context.Context, versions *cl
 	var diags diag.Diagnostics
 	var propertiesModel []propertyModel
 	for _, ver := range versions.AccessKeyVersions {
-		properties, err := client.LookupProperties(ctx, cloudaccess.LookupPropertiesRequest{
+		properties, err := client.LookupProperties(ctx, cloudaccess.LookupPropertiesRequest{ //nolint:staticcheck
 			AccessKeyUID: data.AccessKeyUID.ValueInt64(),
 			Version:      ver.Version,
 		})

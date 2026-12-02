@@ -25,6 +25,7 @@ var (
 func getReputationProfile(ctx context.Context, configID, version, reputationProfileID int64, m interface{}) (*appsec.GetReputationProfileResponse, error) {
 	meta := akameta.Must(m)
 	client := meta.Client().GetAPPSEC()
+	passedCache := meta.Cache()
 	logger := meta.Log("APPSEC", "getReputationProfile")
 
 	return getCached(
@@ -54,6 +55,7 @@ func getReputationProfile(ctx context.Context, configID, version, reputationProf
 		func(list *appsec.GetReputationProfilesResponse) (*appsec.GetReputationProfileResponse, error) {
 			return filterReputationProfile(list, reputationProfileID, logger)
 		},
+		passedCache,
 	)
 }
 
@@ -79,10 +81,10 @@ func filterReputationProfile(reputationProfiles *appsec.GetReputationProfilesRes
 // invalidateReputationProfileCache removes the cached reputation-profile list for the given config version.
 // Call this after a reputation profile is created, updated, or deleted so the next read fetches fresh data.
 // The mutex is held so that an in-flight getReputationProfile call cannot overwrite the sentinel with stale data.
-func invalidateReputationProfileCache(configID, version int64, logger log.Interface) {
+func invalidateReputationProfileCache(configID, version int64, logger log.Interface, passedCache *cache.Cache) {
 	reputationProfMutex.Lock()
 	defer reputationProfMutex.Unlock()
-	if err := cache.Delete(cache.BucketName(SubproviderName), fmt.Sprintf("getReputationProfiles:%d:%d", configID, version)); err != nil && !errors.Is(err, cache.ErrDisabled) {
+	if err := passedCache.Delete(cache.BucketName(SubproviderName), fmt.Sprintf("getReputationProfiles:%d:%d", configID, version)); err != nil && !errors.Is(err, cache.ErrDisabled) {
 		logger.Errorf("error invalidating reputation profile cache: %s", err.Error())
 	}
 }

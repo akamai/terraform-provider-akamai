@@ -31,6 +31,7 @@ func TestValidateIntelligentLoadShedding_NullAndUnknown(t *testing.T) {
 	// null typed object.  tf.IsKnown(null) == false → the early-return is NOT taken →
 	// validation erroneously runs on a null object → multiple errors are added.
 	t.Run("null IntelligentLoadShedding - validation must be skipped", func(t *testing.T) {
+		t.Parallel()
 		data := &urlProtectionPolicyResourceModel{
 			IntelligentLoadShedding: types.ObjectNull(intelligentLoadSheddingAttrTypes()),
 		}
@@ -50,6 +51,7 @@ func TestValidateIntelligentLoadShedding_NullAndUnknown(t *testing.T) {
 	// Expected (correct) behaviour: unknown means "will be determined later"; skip all
 	// validation now; Terraform will re-validate once the value is resolved.
 	t.Run("unknown IntelligentLoadShedding - validation must be skipped", func(t *testing.T) {
+		t.Parallel()
 		data := &urlProtectionPolicyResourceModel{
 			IntelligentLoadShedding: types.ObjectUnknown(intelligentLoadSheddingAttrTypes()),
 		}
@@ -64,6 +66,7 @@ func TestValidateIntelligentLoadShedding_NullAndUnknown(t *testing.T) {
 
 	// ── valid case ─────────────────────────────────────
 	t.Run("known valid IntelligentLoadShedding - no validation errors", func(t *testing.T) {
+		t.Parallel()
 		categories, _ := types.ListValueFrom(context.Background(), types.StringType, []string{"BOTS"})
 		customCriteria, _ := types.ListValue(types.ObjectType{AttrTypes: map[string]attr.Type{
 			"type":           types.StringType,
@@ -115,6 +118,7 @@ func TestCustomCriteriaNotComputed_StateMustMatchPlan(t *testing.T) {
 
 	// ── Test 1: plan null, API non-null → bug and fix ────────────────────────────
 	t.Run("plan.custom_criteria is null - state must stay null (API value must NOT be used)", func(t *testing.T) {
+		t.Parallel()
 		dsILS := &intelligentLoadSheddingModel{
 			HitsPerSec:     types.Int64Value(150),
 			Categories:     catFromPlan,
@@ -145,6 +149,7 @@ func TestCustomCriteriaNotComputed_StateMustMatchPlan(t *testing.T) {
 
 	// ── Test 2: plan has custom_criteria set → state must equal plan ─────────────
 	t.Run("plan.custom_criteria is set - state must reflect plan value exactly", func(t *testing.T) {
+		t.Parallel()
 		listIDsPlan, _ := types.ListValueFrom(ctx, types.StringType, []string{"54321_MYLIST"})
 		ccFromPlan, _ := types.ListValueFrom(ctx, ccObjType, []customCriteriaModel{
 			{Type: types.StringValue("CLIENT_LIST"), ListIDs: listIDsPlan, PositiveMatch: types.BoolValue(true)},
@@ -164,6 +169,7 @@ func TestCustomCriteriaNotComputed_StateMustMatchPlan(t *testing.T) {
 
 	// ── Test 3: no ILS in plan → state.IntelligentLoadShedding must be null ──────
 	t.Run("no intelligent_load_shedding in plan - state object must be null", func(t *testing.T) {
+		t.Parallel()
 		nilILS := types.ObjectNull(intelligentLoadSheddingAttrTypes())
 		assert.True(t, nilILS.IsNull(),
 			"When ILS is not configured, state.IntelligentLoadShedding must be null.")

@@ -412,7 +412,7 @@ func TestAccessKeyResource(t *testing.T) {
 				mockListAccessKeyVersionsOnly1Version(m, resourceData.credBOnlyKey).Once()
 				//delete
 				mockListAccessKeyVersionsOnly1Version(m, resourceData.credBOnlyKey).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
 				m.On("DeleteAccessKeyVersion", testutils.MockContext, cloudaccess.DeleteAccessKeyVersionRequest{AccessKeyUID: resourceData.credBOnlyKey.accessKeyUID, Version: firstAccessKeyVersion}).
 					Return(&cloudaccess.DeleteAccessKeyVersionResponse{
 						AccessKeyUID:     resourceData.credBOnlyKey.accessKeyUID,
@@ -485,7 +485,7 @@ func TestAccessKeyResource(t *testing.T) {
 						VersionGUID:      "asde-efdr-reded",
 					},
 				}}, nil).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, accessKey, firstAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, accessKey, cloudaccess.PendingDeletion, firstAccessKeyVersion).Once()
 				m.On("ListAccessKeyVersions", testutils.MockContext, cloudaccess.ListAccessKeyVersionsRequest{
@@ -542,7 +542,7 @@ func TestAccessKeyResource(t *testing.T) {
 						VersionGUID:      "asde-efdr-reded",
 					},
 				}}, nil).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, accessKey, firstAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, accessKey, cloudaccess.PendingDeletion, firstAccessKeyVersion).Once()
 				m.On("ListAccessKeyVersions", testutils.MockContext, cloudaccess.ListAccessKeyVersionsRequest{
@@ -583,7 +583,7 @@ func TestAccessKeyResource(t *testing.T) {
 				mockListAccessKeyVersionsOnly1Version(m, resourceData.credBOnlyKey).Once()
 				//delete 1 version (credB)
 				mockListAccessKeyVersionsOnly1Version(m, resourceData.credBOnlyKey).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
 				m.On("DeleteAccessKeyVersion", testutils.MockContext, cloudaccess.DeleteAccessKeyVersionRequest{AccessKeyUID: resourceData.credBOnlyKey.accessKeyUID, Version: firstAccessKeyVersion}).
 					Return(&cloudaccess.DeleteAccessKeyVersionResponse{
 						AccessKeyUID:     resourceData.credBOnlyKey.accessKeyUID,
@@ -862,7 +862,7 @@ func TestAccessKeyResource(t *testing.T) {
 				mockReadAccessKey(m, resourceData, twoElementsVersionList)
 				//delete version 1
 				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, firstAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, firstAccessKeyVersion).Once()
 				mockListAccessKeyVersions(m, resourceData.defaultKey, oneElementVersionList).Once()
@@ -934,8 +934,8 @@ func TestAccessKeyResource(t *testing.T) {
 					},
 				},
 				}, nil).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, thirdAccessKeyVersion).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, secondAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, thirdAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, secondAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, thirdAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, thirdAccessKeyVersion).Once()
 				m.On("ListAccessKeyVersions", testutils.MockContext, cloudaccess.ListAccessKeyVersionsRequest{
@@ -1000,7 +1000,7 @@ func TestAccessKeyResource(t *testing.T) {
 				mockReadAccessKeyNoCloudAccessKeyID(m, accessKey, twoElementsVersionList)
 				//delete version 1
 				mockListAccessKeyVersionsNoCloudAccessKeyID(m, accessKey, twoElementsVersionList).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersionNoCloudAccessKeyID(m, accessKey, firstAccessKeyVersion).Once()
 				mockGetAccessKeyVersionNoCloudAccessKeyID(m, accessKey, cloudaccess.PendingDeletion, firstAccessKeyVersion).Once()
 				mockListAccessKeyVersionsOnlyV2NoCloudAccessKeyID(m, accessKey).Once()
@@ -1057,7 +1057,7 @@ func TestAccessKeyResource(t *testing.T) {
 				mockReadAccessKey(m, resourceData, twoElementsVersionList)
 				//delete version 2
 				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, secondAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, secondAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, secondAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, secondAccessKeyVersion).Once()
 				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
@@ -1131,7 +1131,7 @@ func TestAccessKeyResource(t *testing.T) {
 					},
 				},
 				}, nil).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, thirdAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, thirdAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, thirdAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, thirdAccessKeyVersion).Once()
 				m.On("ListAccessKeyVersions", testutils.MockContext, cloudaccess.ListAccessKeyVersionsRequest{
@@ -1158,7 +1158,7 @@ func TestAccessKeyResource(t *testing.T) {
 				},
 				}, nil).Once()
 				mockListAccessKeyVersionsOnly1Version(m, resourceData.defaultKey).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, firstAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, firstAccessKeyVersion).Once()
 				mockListAccessKeyVersionsOnly1Version(m, resourceData.defaultKey).Once()
@@ -1198,7 +1198,7 @@ func TestAccessKeyResource(t *testing.T) {
 				mockReadAccessKeyNoCloudAccessKeyID(m, accessKey, twoElementsVersionList)
 				// delete version 2 (credB)
 				mockListAccessKeyVersionsNoCloudAccessKeyID(m, accessKey, twoElementsVersionList).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, secondAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, secondAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersionNoCloudAccessKeyID(m, accessKey, secondAccessKeyVersion).Once()
 				mockGetAccessKeyVersionNoCloudAccessKeyID(m, accessKey, cloudaccess.PendingDeletion, secondAccessKeyVersion).Once()
 				mockListAccessKeyVersionsNoCloudAccessKeyID(m, accessKey, twoElementsVersionList).Once()
@@ -1326,7 +1326,7 @@ func TestAccessKeyResource(t *testing.T) {
 				mockReadAccessKey(m, resourceData, twoElementsVersionList)
 				//delete 2nd version
 				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, secondAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, secondAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, secondAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, secondAccessKeyVersion).Once()
 				mockListAccessKeyVersionsOnly1Version(m, resourceData.defaultKey).Once()
@@ -1334,7 +1334,7 @@ func TestAccessKeyResource(t *testing.T) {
 				mockReadAccessKeyWith1Version(m, resourceData)
 				// delete 1 version
 				mockListAccessKeyVersionsOnly1Version(m, resourceData.defaultKey).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, firstAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, firstAccessKeyVersion).Once()
 				mockListAccessKeyVersionsOnly1Version(m, resourceData.defaultKey).Once()
@@ -1371,12 +1371,12 @@ func TestAccessKeyResource(t *testing.T) {
 				mockReadAccessKey(m, resourceData, twoElementsVersionList)
 				//delete 2 versions
 				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, secondAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, secondAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, secondAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, secondAccessKeyVersion).Once()
 				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
 				mockListAccessKeyVersionsOnly1Version(m, resourceData.defaultKey).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, firstAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, firstAccessKeyVersion).Once()
 				mockListAccessKeyVersionsOnly1Version(m, resourceData.defaultKey).Once()
@@ -1522,8 +1522,8 @@ func TestAccessKeyResource(t *testing.T) {
 				mockReadAccessKey(m, resourceData, twoElementsVersionList)
 
 				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, secondAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, secondAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, firstAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, secondAccessKeyVersion).Once()
 				mockDeleteAccessKey(m, resourceData.defaultKey).Once()
@@ -1643,7 +1643,7 @@ func TestAccessKeyResource(t *testing.T) {
 				mockReadAccessKey(m, resourceData, twoElementsVersionList)
 				//step 4 after drift terraform wants to delete 2nd version
 				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, secondAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, secondAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, secondAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, secondAccessKeyVersion).Once()
 				mockListAccessKeyVersionsOnly1Version(m, resourceData.defaultKey).Once()
@@ -1683,7 +1683,7 @@ func TestAccessKeyResource(t *testing.T) {
 				mockReadAccessKeyNoCloudAccessKeyID(m, accessKey, twoElementsVersionList)
 				//step 4 after drift terraform wants to delete 2nd version
 				mockListAccessKeyVersionsNoCloudAccessKeyID(m, accessKey, twoElementsVersionList).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, secondAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, secondAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersionNoCloudAccessKeyID(m, accessKey, secondAccessKeyVersion).Once()
 				mockGetAccessKeyVersionNoCloudAccessKeyID(m, accessKey, cloudaccess.PendingDeletion, secondAccessKeyVersion).Once()
 				mockListAccessKeyVersionsNoCloudAccessKeyID(m, accessKey, oneElementVersionList).Once()
@@ -2085,7 +2085,7 @@ func TestAccessKeyResource(t *testing.T) {
 				mockReadAccessKey(m, resourceData, twoElementsVersionList)
 				//delete 2nd version
 				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, secondAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, secondAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, secondAccessKeyVersion).Once()
 				time.Sleep(50 * time.Millisecond)
 				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, secondAccessKeyVersion).Once()
@@ -2093,10 +2093,10 @@ func TestAccessKeyResource(t *testing.T) {
 
 				// delete 1 version
 				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, secondAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, secondAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, secondAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, secondAccessKeyVersion).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, firstAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, firstAccessKeyVersion).Once()
 				mockListAccessKeyVersions(m, resourceData.defaultKey, emptyVersionList).Twice()
@@ -2123,23 +2123,23 @@ func TestAccessKeyResource(t *testing.T) {
 				},
 			},
 		},
-		"fail of deletion - version assigned to property": {
+		"fail of deletion - version deletion with property association error": {
 			init: func(m *cloudaccess.Mock, resourceData commonDataForResource) {
 				mockCreationAccessKeyWith2Versions(m, resourceData)
 				mockReadAccessKey(m, resourceData, twoElementsVersionList)
 				mockReadAccessKey(m, resourceData, twoElementsVersionList)
-				//delete 2nd version - fail
+				//delete 2nd version - fail because assigned to property
 				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
-				mockLookupsProperties(m, resourceData.defaultKey, secondAccessKeyVersion).Once()
+				mockGetVersionAssociationsWithProperty(m, resourceData.defaultKey, secondAccessKeyVersion).Once()
 
 				//delete all versions
 				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, secondAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, secondAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, secondAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, secondAccessKeyVersion).Once()
 				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
 				mockListAccessKeyVersionsOnly1Version(m, resourceData.defaultKey).Once()
-				mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
 				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, firstAccessKeyVersion).Once()
 				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, firstAccessKeyVersion).Once()
 				mockListAccessKeyVersionsOnly1Version(m, resourceData.defaultKey).Once()
@@ -2149,7 +2149,6 @@ func TestAccessKeyResource(t *testing.T) {
 				mockDeleteAccessKey(m, resourceData.defaultKey).Once()
 				var listOfKeysAfterDeletion []commonDataForAccessKey
 				mockListAccessKeys(m, append(listOfKeysAfterDeletion, resourceData.secondKey)).Once()
-
 			},
 			mockData: resourceMock,
 			steps: []resource.TestStep{
@@ -2165,6 +2164,50 @@ func TestAccessKeyResource(t *testing.T) {
 				{
 					Config:      testutils.LoadFixtureString(t, "testdata/TestResAccessKey/create.tf"),
 					ExpectError: regexp.MustCompile(fmt.Sprintf("cannot delete version: %d of access key %d assigned to property", secondAccessKeyVersion, 12345)),
+				},
+			},
+		},
+		"fail of deletion - version deletion with environment association error": {
+			init: func(m *cloudaccess.Mock, resourceData commonDataForResource) {
+				mockCreationAccessKeyWith2Versions(m, resourceData)
+				mockReadAccessKey(m, resourceData, twoElementsVersionList)
+				mockReadAccessKey(m, resourceData, twoElementsVersionList)
+				//delete 2nd version - fail because assigned to environment
+				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
+				mockGetVersionAssociationsWithEnvironment(m, resourceData.defaultKey, secondAccessKeyVersion).Once()
+
+				//delete all versions
+				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, secondAccessKeyVersion).Once()
+				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, secondAccessKeyVersion).Once()
+				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, secondAccessKeyVersion).Once()
+				mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
+				mockListAccessKeyVersionsOnly1Version(m, resourceData.defaultKey).Once()
+				mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+				mockDeleteAccessKeyVersion(m, resourceData.defaultKey, firstAccessKeyVersion).Once()
+				mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, firstAccessKeyVersion).Once()
+				mockListAccessKeyVersionsOnly1Version(m, resourceData.defaultKey).Once()
+				mockListAccessKeyVersions(m, resourceData.defaultKey, emptyVersionList).Twice()
+
+				// delete key with no versions
+				mockDeleteAccessKey(m, resourceData.defaultKey).Once()
+				var listOfKeysAfterDeletion []commonDataForAccessKey
+				mockListAccessKeys(m, append(listOfKeysAfterDeletion, resourceData.secondKey)).Once()
+			},
+			mockData: resourceMock,
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResAccessKey/create_2_versions.tf"),
+					Check: baseAccessKeyChecker.
+						CheckEqual("authentication_method", "AWS4_HMAC_SHA256").
+						CheckEqual("primary_guid", "asde-efdr-reded").
+						CheckEqualBatch("credentials_a.", credentialsABatch).
+						CheckEqualBatch("credentials_b.", credentialsBBatch).
+						Build(),
+				},
+				{
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResAccessKey/create.tf"),
+					ExpectError: regexp.MustCompile(fmt.Sprintf("cannot delete version: %d of access key %d assigned to property or\\s+environment", secondAccessKeyVersion, 12345)),
 				},
 			},
 		},
@@ -2317,8 +2360,8 @@ func TestAccessKeyResource(t *testing.T) {
 }
 func mockDeletionAccessKeyWith2Versions(m *cloudaccess.Mock, resourceData commonDataForResource) {
 	mockListAccessKeyVersions(m, resourceData.defaultKey, twoElementsVersionList).Once()
-	mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
-	mockLookupsPropertiesNoProperties(m, resourceData.propertyData, secondAccessKeyVersion).Once()
+	mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+	mockGetVersionAssociationsEmpty(m, resourceData.propertyData, secondAccessKeyVersion).Once()
 	mockDeleteAccessKeyVersion(m, resourceData.defaultKey, firstAccessKeyVersion).Once()
 	mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, firstAccessKeyVersion).Once()
 	mockListAccessKeyVersions(m, resourceData.defaultKey, oneElementVersionList).Once()
@@ -2341,7 +2384,7 @@ func mockCreationAccessKeyWith2Versions(m *cloudaccess.Mock, resourceData common
 
 func mockDeletionAccessKeyWith1Version(m *cloudaccess.Mock, resourceData commonDataForResource) {
 	mockListAccessKeyVersionsOnly1Version(m, resourceData.defaultKey).Once()
-	mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+	mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
 	mockDeleteAccessKeyVersion(m, resourceData.defaultKey, firstAccessKeyVersion).Once()
 	mockGetAccessKeyVersion(m, resourceData.defaultKey, cloudaccess.PendingDeletion, firstAccessKeyVersion).Once()
 	mockListAccessKeyVersions(m, resourceData.defaultKey, emptyVersionList).Once()
@@ -2727,27 +2770,61 @@ func mockListAccessKeyVersionsOnly1Version(client *cloudaccess.Mock, testData co
 	}).Return(&listAccessKeyVersionResp, nil)
 }
 
-func mockLookupsProperties(client *cloudaccess.Mock, testData commonDataForAccessKey, version int64) *mock.Call {
-	return client.On("LookupProperties", testutils.MockContext, cloudaccess.LookupPropertiesRequest{
+func mockGetVersionAssociationsWithProperty(client *cloudaccess.Mock, testData commonDataForAccessKey, version int64) *mock.Call {
+	return client.On("GetAccessKeyVersionAssociations", testutils.MockContext, cloudaccess.GetAccessKeyVersionAssociationsRequest{
 		AccessKeyUID: testData.accessKeyUID,
 		Version:      version,
-	}).Return(&cloudaccess.LookupPropertiesResponse{Properties: []cloudaccess.Property{
-		{
-			AccessKeyUID:      testData.accessKeyUID,
-			PropertyID:        "123123",
-			PropertyName:      "test_property_name",
-			ProductionVersion: ptr.To(int64(1)),
-			StagingVersion:    ptr.To(int64(1)),
+	}).Return(&cloudaccess.GetAccessKeyVersionAssociationsResponse{
+		AccessKeyUID: testData.accessKeyUID,
+		Version:      version,
+		Associations: []cloudaccess.UsageAssociations{
+			{
+				Properties: []cloudaccess.AssociatedProperty{
+					{
+						PropertyID:        "123123",
+						PropertyName:      "test_property_name",
+						ProductionVersion: ptr.To(int64(1)),
+						StagingVersion:    ptr.To(int64(1)),
+					},
+				},
+			},
 		},
-	}}, nil)
+	}, nil)
 }
 
-func mockLookupsPropertiesNoProperties(client *cloudaccess.Mock, testData commonDataForProperty, version int64) *mock.Call {
-	lookupPropertiesRes := cloudaccess.LookupPropertiesResponse{Properties: []cloudaccess.Property{}}
-	return client.On("LookupProperties", testutils.MockContext, cloudaccess.LookupPropertiesRequest{
+func mockGetVersionAssociationsWithEnvironment(client *cloudaccess.Mock, testData commonDataForAccessKey, version int64) *mock.Call {
+	return client.On("GetAccessKeyVersionAssociations", testutils.MockContext, cloudaccess.GetAccessKeyVersionAssociationsRequest{
 		AccessKeyUID: testData.accessKeyUID,
 		Version:      version,
-	}).Return(&lookupPropertiesRes, nil)
+	}).Return(&cloudaccess.GetAccessKeyVersionAssociationsResponse{
+		AccessKeyUID: testData.accessKeyUID,
+		Version:      version,
+		Associations: []cloudaccess.UsageAssociations{
+			{
+				Environments: []cloudaccess.AssociatedEnvironment{
+					{
+						WorkspaceName:          "ws-1",
+						WorkspaceDisplayName:   "Workspace One",
+						EnvironmentName:        "env-1",
+						EnvironmentDisplayName: "Environment One",
+						StagingVersion:         ptr.To(int64(1)),
+						ProductionVersion:      ptr.To(int64(1)),
+					},
+				},
+			},
+		},
+	}, nil)
+}
+
+func mockGetVersionAssociationsEmpty(client *cloudaccess.Mock, testData commonDataForProperty, version int64) *mock.Call {
+	return client.On("GetAccessKeyVersionAssociations", testutils.MockContext, cloudaccess.GetAccessKeyVersionAssociationsRequest{
+		AccessKeyUID: testData.accessKeyUID,
+		Version:      version,
+	}).Return(&cloudaccess.GetAccessKeyVersionAssociationsResponse{
+		AccessKeyUID: testData.accessKeyUID,
+		Version:      version,
+		Associations: []cloudaccess.UsageAssociations{},
+	}, nil)
 }
 
 func mockListAccessKeyVersionsNoCloudAccessKeyID(m *cloudaccess.Mock, accessKey commonDataForAccessKey, size int) *mock.Call {
@@ -2850,7 +2927,7 @@ func mockReadAccessKeyNoCloudAccessKeyID(m *cloudaccess.Mock, accessKey commonDa
 
 func mockDeletionNoCloudAccessKeyID1Version(m *cloudaccess.Mock, accessKey commonDataForAccessKey, resourceData commonDataForResource) {
 	mockListAccessKeyVersionsNoCloudAccessKeyID(m, accessKey, oneElementVersionList).Once()
-	mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+	mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
 	mockDeleteAccessKeyVersionNoCloudAccessKeyID(m, accessKey, firstAccessKeyVersion).Once()
 	mockGetAccessKeyVersionNoCloudAccessKeyID(m, accessKey, cloudaccess.PendingDeletion, firstAccessKeyVersion).Once()
 	mockListAccessKeyVersionsNoCloudAccessKeyID(m, accessKey, emptyVersionList).Once()
@@ -2860,8 +2937,8 @@ func mockDeletionNoCloudAccessKeyID1Version(m *cloudaccess.Mock, accessKey commo
 
 func mockDeletionNoCloudAccessKeyID2Versions(m *cloudaccess.Mock, accessKey commonDataForAccessKey, resourceData commonDataForResource) {
 	mockListAccessKeyVersionsNoCloudAccessKeyID(m, accessKey, twoElementsVersionList).Once()
-	mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
-	mockLookupsPropertiesNoProperties(m, resourceData.propertyData, secondAccessKeyVersion).Once()
+	mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+	mockGetVersionAssociationsEmpty(m, resourceData.propertyData, secondAccessKeyVersion).Once()
 	mockDeleteAccessKeyVersionNoCloudAccessKeyID(m, accessKey, firstAccessKeyVersion).Once()
 	mockGetAccessKeyVersionNoCloudAccessKeyID(m, accessKey, cloudaccess.PendingDeletion, firstAccessKeyVersion).Once()
 	mockListAccessKeyVersionsOnlyV2NoCloudAccessKeyID(m, accessKey).Once()
@@ -2902,8 +2979,8 @@ func mockListAccessKeyVersionsV3AndV2NoCloudAccessKeyID(m *cloudaccess.Mock, acc
 
 func mockDeletionNoCloudAccessKeyIDAfterRotation(m *cloudaccess.Mock, accessKey commonDataForAccessKey, resourceData commonDataForResource) {
 	mockListAccessKeyVersionsV3AndV2NoCloudAccessKeyID(m, accessKey).Once()
-	mockLookupsPropertiesNoProperties(m, resourceData.propertyData, thirdAccessKeyVersion).Once()
-	mockLookupsPropertiesNoProperties(m, resourceData.propertyData, secondAccessKeyVersion).Once()
+	mockGetVersionAssociationsEmpty(m, resourceData.propertyData, thirdAccessKeyVersion).Once()
+	mockGetVersionAssociationsEmpty(m, resourceData.propertyData, secondAccessKeyVersion).Once()
 	mockDeleteAccessKeyVersionNoCloudAccessKeyID(m, accessKey, thirdAccessKeyVersion).Once()
 	mockGetAccessKeyVersionNoCloudAccessKeyID(m, accessKey, cloudaccess.PendingDeletion, thirdAccessKeyVersion).Once()
 	mockListAccessKeyVersionsV3AndV2NoCloudAccessKeyID(m, accessKey).Once()
@@ -2989,8 +3066,8 @@ func mockListAccessKeyVersionsOnlyV3NoCloudAccessKeyID(m *cloudaccess.Mock, acce
 
 func mockDeletionNoCloudAccessKeyIDAfterCrossRotation(m *cloudaccess.Mock, accessKey commonDataForAccessKey, resourceData commonDataForResource) {
 	mockListAccessKeyVersionsV1AndV3NoCloudAccessKeyID(m, accessKey).Once()
-	mockLookupsPropertiesNoProperties(m, resourceData.propertyData, firstAccessKeyVersion).Once()
-	mockLookupsPropertiesNoProperties(m, resourceData.propertyData, thirdAccessKeyVersion).Once()
+	mockGetVersionAssociationsEmpty(m, resourceData.propertyData, firstAccessKeyVersion).Once()
+	mockGetVersionAssociationsEmpty(m, resourceData.propertyData, thirdAccessKeyVersion).Once()
 	mockDeleteAccessKeyVersionNoCloudAccessKeyID(m, accessKey, firstAccessKeyVersion).Once()
 	mockGetAccessKeyVersionNoCloudAccessKeyID(m, accessKey, cloudaccess.PendingDeletion, firstAccessKeyVersion).Once()
 	mockListAccessKeyVersionsV1AndV3NoCloudAccessKeyID(m, accessKey).Once()

@@ -8,6 +8,7 @@ import (
 	akalog "github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/log"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/session"
 	"github.com/akamai/terraform-provider-akamai/v12/internal/edgegrid"
+	"github.com/akamai/terraform-provider-akamai/v12/pkg/cache"
 	akameta "github.com/akamai/terraform-provider-akamai/v12/pkg/meta"
 	"github.com/stretchr/testify/require"
 )
@@ -16,15 +17,17 @@ import (
 // functions calling meta.Client().GetAPPSEC() receive the mock APPSEC client.
 type mockMeta struct {
 	client *edgegrid.TestClient
+	cache  *cache.Cache
 }
 
 func (m *mockMeta) Log(_ ...interface{}) akalog.Interface { return akalog.NOPLogger() }
 func (m *mockMeta) OperationID() string                   { return "test-op" }
 func (m *mockMeta) Session() session.Session              { return nil }
 func (m *mockMeta) Client() edgegrid.Client               { return m.client }
+func (m *mockMeta) Cache() *cache.Cache                   { return m.cache }
 
-func newTestMeta(client *edgegrid.TestClient) akameta.Meta {
-	return &mockMeta{client: client}
+func newTestMeta(client *edgegrid.TestClient, cache *cache.Cache) akameta.Meta {
+	return &mockMeta{client: client, cache: cache}
 }
 
 // buildRatePoliciesResponse creates a GetRatePoliciesResponse from a JSON string.

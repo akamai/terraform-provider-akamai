@@ -24,6 +24,7 @@ import (
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/log"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/meta"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/providers/dns/internal/txtrecord"
+	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
@@ -61,7 +62,92 @@ func resourceDNSv2Record(config dnsRecordResourceConfig) *schema.Resource {
 			StateContext: resourceDNSRecordImport,
 		},
 		Schema: getResourceDNSRecordSchema(),
+		ValidateRawResourceConfigFuncs: []schema.ValidateRawResourceConfigFunc{
+			validateDNSKEYProtocolRawConfig,
+			validateDSRecordRawConfig,
+		},
 	}
+}
+
+func validateDNSKEYProtocolRawConfig(_ context.Context, req schema.ValidateResourceConfigFuncRequest, resp *schema.ValidateResourceConfigFuncResponse) {
+	if !req.RawConfig.IsKnown() || req.RawConfig.IsNull() {
+		return
+	}
+
+	recordType := req.RawConfig.GetAttr("recordtype")
+	if !recordType.IsKnown() || recordType.IsNull() || recordType.AsString() != RRTypeDnskey {
+		return
+	}
+
+	protocol := req.RawConfig.GetAttr("protocol")
+	if !protocol.IsKnown() {
+		return
+	}
+	if protocol.IsNull() {
+		resp.Diagnostics = append(resp.Diagnostics, diag.Diagnostic{
+			Severity:      diag.Error,
+			Summary:       "DNSKEY protocol is required",
+			Detail:        "Configuration argument protocol must be set for DNSKEY",
+			AttributePath: cty.GetAttrPath("protocol"),
+		})
+		return
+	}
+	if protocol.Equals(cty.NumberIntVal(3)).True() {
+		return
+	}
+
+	resp.Diagnostics = append(resp.Diagnostics, diag.Diagnostic{
+		Severity:      diag.Warning,
+		Summary:       "DNSKEY protocol should be 3",
+		Detail:        fmt.Sprintf("Configured DNSKEY protocol is %s; other values may be rejected by DNS servers.", protocol.AsBigFloat().String()),
+		AttributePath: cty.GetAttrPath("protocol"),
+	})
+}
+
+func validateDSRecordRawConfig(_ context.Context, req schema.ValidateResourceConfigFuncRequest, resp *schema.ValidateResourceConfigFuncResponse) {
+	resp.Diagnostics = append(resp.Diagnostics, validateDSRecordNumericConfig(req.RawConfig)...)
+}
+
+func validateDSRecordNumericConfig(config cty.Value) diag.Diagnostics {
+	if config.IsNull() || !config.IsKnown() {
+		return nil
+	}
+	recordType := config.GetAttr("recordtype")
+	if recordType.IsNull() || !recordType.IsKnown() || recordType.AsString() != RRTypeDs {
+		return nil
+	}
+
+	var diags diag.Diagnostics
+	for _, field := range []struct {
+		name string
+		min  int64
+		max  int64
+	}{
+		{name: "keytag", min: 0, max: 65535},
+		{name: "algorithm", min: 0, max: 255},
+		{name: "digest_type", min: 0, max: 255},
+	} {
+		value := config.GetAttr(field.name)
+		if !value.IsKnown() {
+			continue
+		}
+		if value.IsNull() {
+			diags = append(diags, diag.Diagnostic{
+				Severity:      diag.Error,
+				Summary:       fmt.Sprintf("DS %s is required", field.name),
+				Detail:        fmt.Sprintf("configuration argument %s must be set for DS", field.name),
+				AttributePath: cty.GetAttrPath(field.name),
+			})
+		} else if value.LessThan(cty.NumberIntVal(field.min)).True() || value.GreaterThan(cty.NumberIntVal(field.max)).True() {
+			diags = append(diags, diag.Diagnostic{
+				Severity:      diag.Error,
+				Summary:       fmt.Sprintf("Invalid DS %s", field.name),
+				Detail:        fmt.Sprintf("configuration argument %s must be between %d and %d for DS, got %s", field.name, field.min, field.max, value.AsBigFloat().String()),
+				AttributePath: cty.GetAttrPath(field.name),
+			})
+		}
+	}
+	return diags
 }
 
 func getResourceDNSRecordSchema() map[string]*schema.Schema {
@@ -152,18 +238,20 @@ func getResourceDNSRecordSchema() map[string]*schema.Schema {
 			Optional: true,
 		},
 		"digest": {
-			Type:     schema.TypeString,
-			Optional: true,
+			Type:                  schema.TypeString,
+			Optional:              true,
+			DiffSuppressFunc:      dnsRecordDigestSuppress,
+			DiffSuppressOnRefresh: true,
 		},
 		"hardware": {
 			Type:             schema.TypeString,
 			Optional:         true,
-			DiffSuppressFunc: dnsRecordFieldTrimQuoteSuppress,
+			DiffSuppressFunc: dnsRecordFieldQuotedValueSuppress,
 		},
 		"software": {
 			Type:             schema.TypeString,
 			Optional:         true,
-			DiffSuppressFunc: dnsRecordFieldTrimQuoteSuppress,
+			DiffSuppressFunc: dnsRecordFieldQuotedValueSuppress,
 		},
 		"priority": {
 			Type:     schema.TypeInt,
@@ -215,12 +303,12 @@ func getResourceDNSRecordSchema() map[string]*schema.Schema {
 		"mailbox": {
 			Type:             schema.TypeString,
 			Optional:         true,
-			DiffSuppressFunc: dnsRecordFieldDotSuffixSuppress,
+			DiffSuppressFunc: dnsRecordFieldEscapedDotSuffixSuppress,
 		},
 		"txt": {
 			Type:             schema.TypeString,
 			Optional:         true,
-			DiffSuppressFunc: dnsRecordFieldDotSuffixSuppress,
+			DiffSuppressFunc: dnsRecordFieldEscapedDotSuffixSuppress,
 		},
 		"type_covered": {
 			Type:     schema.TypeString,
@@ -381,6 +469,10 @@ var certTypes = map[string]int{
 	"OID":     254,
 }
 
+func dnsRecordDigestSuppress(_, oldDigest, newDigest string, _ *schema.ResourceData) bool {
+	return strings.EqualFold(oldDigest, newDigest)
+}
+
 // Suppress check for fields that have dot suffix in tfstate
 func dnsRecordFieldDotSuffixSuppress(_, o, n string, _ *schema.ResourceData) bool {
 	oldValStr := strings.TrimRight(o, ".")
@@ -393,6 +485,90 @@ func dnsRecordFieldTrimQuoteSuppress(_, o, n string, _ *schema.ResourceData) boo
 	oldValStr := strings.Trim(o, "\\\"")
 	newValStr := strings.Trim(n, "\"")
 	return oldValStr == newValStr
+}
+
+// Suppress check for fields that may have a dot suffix and whitespace escaped in tfstate.
+func dnsRecordFieldEscapedDotSuffixSuppress(_, o, n string, _ *schema.ResourceData) bool {
+	normalize := func(s string) string {
+		s = strings.ReplaceAll(s, `\032`, " ")
+		s = strings.ReplaceAll(s, `\ `, " ")
+		return strings.TrimRight(s, ".")
+	}
+	return normalize(o) == normalize(n)
+}
+
+// Suppress check for HINFO fields. The API returns values quoted and with inner quotes and backslashes escaped.
+// Besides the plain quote trimming, values are compared after removing the outer quotes and unescaping.
+func dnsRecordFieldQuotedValueSuppress(k, o, n string, d *schema.ResourceData) bool {
+	if dnsRecordFieldTrimQuoteSuppress(k, o, n, d) {
+		return true
+	}
+	return unquoteValue(o) == unquoteValue(n)
+}
+
+// isQuoted checks whether a value is a double-quoted token and has no unescaped quote in between.
+func isQuoted(s string) bool {
+	if len(s) < 2 || !strings.HasPrefix(s, `"`) || !strings.HasSuffix(s, `"`) {
+		return false
+	}
+	escaped := false
+	for i := 1; i < len(s)-1; i++ {
+		switch {
+		case escaped:
+			escaped = false
+		case s[i] == '\\':
+			escaped = true
+		case s[i] == '"':
+			return false
+		}
+	}
+	return !escaped
+}
+
+// unquoteValue removes the outer double quotes of a quoted value and unescapes \" and \\ inside of it.
+func unquoteValue(v string) string {
+	if !isQuoted(v) {
+		return v
+	}
+	inner := v[1 : len(v)-1]
+	var b strings.Builder
+	for i := 0; i < len(inner); i++ {
+		if inner[i] == '\\' && i+1 < len(inner) && (inner[i+1] == '"' || inner[i+1] == '\\') {
+			i++
+		}
+		b.WriteByte(inner[i])
+	}
+	return b.String()
+}
+
+// quoteIfHasWhitespace wraps a value in double quotes when it contains whitespace and is not already quoted.
+func quoteIfHasWhitespace(v string) string {
+	if !strings.ContainsAny(v, " \t") || isQuoted(v) {
+		return v
+	}
+
+	v = strings.ReplaceAll(v, `\`, `\\`)
+	v = strings.ReplaceAll(v, `"`, `\"`)
+
+	return `"` + v + `"`
+}
+
+// escapeSpaces escapes every space in a value with a backslash, leaving already escaped spaces untouched.
+func escapeSpaces(v string) string {
+	var b strings.Builder
+	escaped := false
+	for _, r := range v {
+		switch {
+		case escaped:
+			escaped = false
+		case r == '\\':
+			escaped = true
+		case r == ' ':
+			b.WriteRune('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // Suppress check for type_value. Mnemonic config comes back as numeric
@@ -1694,6 +1870,10 @@ func newRecordCreate(ctx context.Context, client dns.DNS, d *schema.ResourceData
 			software = `"` + software + `"`
 		}
 
+		// Fields containing whitespace have to be quoted, otherwise the API treats them as separate fields.
+		hardware = quoteIfHasWhitespace(hardware)
+		software = quoteIfHasWhitespace(software)
+
 		records := []string{hardware + " " + software}
 		recordCreate = dns.RecordBody{Name: host, RecordType: recordType, TTL: &ttl, Target: records}
 
@@ -1998,7 +2178,8 @@ func newRecordCreate(ctx context.Context, client dns.DNS, d *schema.ResourceData
 		if !strings.HasSuffix(txt, ".") {
 			txt += "."
 		}
-		records := []string{mailbox + " " + txt}
+		// Whitespace has to be escaped with a backslash; the API rejects quoted values for RP.
+		records := []string{escapeSpaces(mailbox) + " " + escapeSpaces(txt)}
 		recordCreate = dns.RecordBody{Name: host, RecordType: recordType, TTL: &ttl, Target: records}
 
 	case RRTypeRrsig:
@@ -2463,8 +2644,11 @@ func checkDnskeyRecord(d *schema.ResourceData) error {
 	if err != nil && !errors.Is(err, tf.ErrNotFound) {
 		return err
 	}
-	protocol, err := tf.GetIntValue("protocol", d)
-	if err != nil && !errors.Is(err, tf.ErrNotFound) {
+	protocol, err := tf.GetInt64Value("protocol", tf.NewRawConfig(d))
+	if err != nil {
+		if errors.Is(err, tf.ErrNotFound) {
+			return fmt.Errorf("configuration argument protocol must be set for DNSKEY")
+		}
 		return err
 	}
 	algorithm, err := tf.GetIntValue("algorithm", d)
@@ -2477,15 +2661,15 @@ func checkDnskeyRecord(d *schema.ResourceData) error {
 	}
 
 	if flags != 0 && flags != 256 && flags != 257 {
-		return fmt.Errorf("configuration argument flags must not be %v for DNSKEY", flags)
+		return fmt.Errorf("configuration argument flags for DNSKEY must be 0, 256, or 257, got %d", flags)
 	}
 
-	if protocol == 0 {
-		return fmt.Errorf("configuration argument protocol must be set for DNSKEY")
+	if protocol < 0 || protocol > 255 {
+		return fmt.Errorf("configuration argument protocol must be between 0 and 255 for DNSKEY, got %d", protocol)
 	}
 
-	if algorithm == 10 {
-		return fmt.Errorf("configuration argument algorithm must not be %v for DNSKEY", algorithm)
+	if algorithm < 0 || algorithm > 255 {
+		return fmt.Errorf("configuration argument algorithm must be between 0 and 255 for DNSKEY, got %d", algorithm)
 	}
 
 	if key == "" {
@@ -2496,33 +2680,12 @@ func checkDnskeyRecord(d *schema.ResourceData) error {
 }
 
 func checkDsRecord(d *schema.ResourceData) error {
-	digestType, err := tf.GetIntValue("digest_type", d)
-	if err != nil && !errors.Is(err, tf.ErrNotFound) {
-		return err
-	}
-	keytag, err := tf.GetIntValue("keytag", d)
-	if err != nil && !errors.Is(err, tf.ErrNotFound) {
-		return err
-	}
-	algorithm, err := tf.GetIntValue("algorithm", d)
-	if err != nil && !errors.Is(err, tf.ErrNotFound) {
-		return err
+	if diags := validateDSRecordNumericConfig(d.GetRawConfig()); diags.HasError() {
+		return errors.New(diags[0].Detail)
 	}
 	digest, err := tf.GetStringValue("digest", d)
 	if err != nil && !errors.Is(err, tf.ErrNotFound) {
 		return err
-	}
-
-	if digestType == 0 {
-		return fmt.Errorf("configuration argument digest_type must be set for DS")
-	}
-
-	if keytag == 0 {
-		return fmt.Errorf("configuration argument keytag must be set for DS")
-	}
-
-	if algorithm == 0 {
-		return fmt.Errorf("configuration argument algorithm must be set for DS")
 	}
 
 	if digest == "" {

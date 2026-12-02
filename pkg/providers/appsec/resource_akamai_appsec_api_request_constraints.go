@@ -66,7 +66,7 @@ func resourceAPIRequestConstraintsCreate(ctx context.Context, d *schema.Resource
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "apirequestconstraints", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "apirequestconstraints", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -118,7 +118,7 @@ func resourceAPIRequestConstraintsRead(ctx context.Context, d *schema.ResourceDa
 	if errconv != nil {
 		return diag.FromErr(errconv)
 	}
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -181,7 +181,7 @@ func resourceAPIRequestConstraintsUpdate(ctx context.Context, d *schema.Resource
 	if errconv != nil {
 		return diag.FromErr(errconv)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "apirequestconstraints", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "apirequestconstraints", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -226,7 +226,7 @@ func resourceAPIRequestConstraintsDelete(ctx context.Context, d *schema.Resource
 	if errconv != nil {
 		return diag.FromErr(errconv)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "apirequestconstraints", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "apirequestconstraints", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}

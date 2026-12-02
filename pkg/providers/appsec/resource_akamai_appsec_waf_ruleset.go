@@ -229,7 +229,7 @@ func (r *wafRulesetResource) Create(ctx context.Context, req resource.CreateRequ
 	configID := data.ConfigID.ValueInt64()
 
 	// Get modifiable version of the configuration
-	version, err := getModifiableConfigVersion(ctx, configID, wafRulesetResourceName, r.Client.GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, wafRulesetResourceName, r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError(readConfigVersionError, err.Error())
 		return
@@ -327,7 +327,7 @@ func (r *wafRulesetResource) Read(ctx context.Context, req resource.ReadRequest,
 
 	configID := data.ConfigID.ValueInt64()
 
-	version, err := getLatestConfigVersion(ctx, configID, r.Client.GetAPPSEC())
+	version, err := getLatestConfigVersion(ctx, configID, r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("invalid config version: ", err.Error())
 		return
@@ -382,7 +382,7 @@ func (r *wafRulesetResource) Update(ctx context.Context, req resource.UpdateRequ
 	configID := plan.ConfigID.ValueInt64()
 
 	// Get modifiable version of the configuration
-	version, err := getModifiableConfigVersion(ctx, configID, wafRulesetResourceName, r.Client.GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, wafRulesetResourceName, r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError(readConfigVersionError, err.Error())
 		return
@@ -551,7 +551,7 @@ func (r *wafRulesetResource) Delete(ctx context.Context, req resource.DeleteRequ
 	configID := data.ConfigID.ValueInt64()
 
 	// Get modifiable version of the configuration
-	version, err := getModifiableConfigVersion(ctx, configID, wafRulesetResourceName, r.Client.GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, wafRulesetResourceName, r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError(readConfigVersionError, err.Error())
 		return
@@ -641,7 +641,7 @@ func (r *wafRulesetResource) ImportState(ctx context.Context, req resource.Impor
 		return
 	}
 
-	version, err := getLatestConfigVersion(ctx, configID, r.Client.GetAPPSEC())
+	version, err := getLatestConfigVersion(ctx, configID, r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("invalid config version: ", err.Error())
 		return

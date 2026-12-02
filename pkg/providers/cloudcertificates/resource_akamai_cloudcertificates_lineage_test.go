@@ -205,6 +205,27 @@ func TestLineageResource(t *testing.T) {
 				},
 			},
 		},
+		"happy path - rename to name unknown at plan time skips name conflict check": {
+			// Covers the update-time unknown-name handling in ModifyPlan: an existing lineage is renamed to a value
+			// from another resource that is unknown during plan, so no ListLineages call may be made (no expectation
+			// is registered for it).
+			init: func(m *cloudcertificates.Mock) {
+				mockCreateLineage(m, createLineageRequestFull(), createLineageResponseFull())
+				// post-apply refresh after create, and the plan-only step refresh (destroy needs no further read)
+				mockGetLineage(m, 500001, createLineageResponseFull(), 2)
+				mockDeleteLineage(m, 500001)
+			},
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResourceCloudCertificatesLineage/create_full.tf"),
+				},
+				{
+					Config:             testutils.LoadFixtureString(t, "testdata/TestResourceCloudCertificatesLineage/rename_unknown_lineage_name.tf"),
+					PlanOnly:           true,
+					ExpectNonEmptyPlan: true,
+				},
+			},
+		},
 		"happy path - create then rename": {
 			init: func(m *cloudcertificates.Mock) {
 				mockCreateLineage(m, createLineageRequestFull(), createLineageResponseFull())
@@ -815,8 +836,9 @@ func TestLineageResource(t *testing.T) {
 		},
 		"happy path - create with explicit lineage_name and lineage_type": {
 			init: func(m *cloudcertificates.Mock) {
-				// ModifyPlan's name conflict check runs on create too, once lineage_name is explicitly known
-				mockListLineagesEmpty(m, "explicit-lineage", 2)
+				// ModifyPlan's name conflict check does not run on creates: it's indistinguishable
+				// from the create half of a RequiresReplace replacement, so ListLineages is never called here,
+				// and the provider relies on CreateLineage's own conflict handling instead.
 				req := createLineageRequestMinimal()
 				req.Body.LineageName = "explicit-lineage"
 				req.Body.LineageType = cloudcertificates.LineageTypeSingleGeneration
@@ -833,6 +855,49 @@ func TestLineageResource(t *testing.T) {
 					Check: test.NewStateChecker(dsName).
 						CheckEqual("lineage_name", "explicit-lineage").
 						CheckEqual("lineage_type", "SINGLE_GENERATION").
+						Build(),
+				},
+			},
+		},
+		"happy path - change sans with explicit unchanged lineage_name (requires replace), no false name conflict": {
+			init: func(m *cloudcertificates.Mock) {
+				req := createLineageRequestMinimal()
+				req.Body.LineageName = "explicit-lineage"
+				req.Body.LineageType = cloudcertificates.LineageTypeSingleGeneration
+				resp := createLineageResponseMinimal()
+				resp.LineageName = "explicit-lineage"
+				resp.LineageType = "SINGLE_GENERATION"
+				mockCreateLineage(m, req, resp)
+				mockGetLineage(m, 500006, resp, 2)
+				// sans requires replacement: destroy the old lineage, then create a new one under the same name
+				mockDeleteLineage(m, 500006)
+				req2 := req
+				req2.Body.SANs = []string{"new.example.com", "www.example.com"}
+				resp2 := createLineageResponseMinimal()
+				resp2.LineageID = 500007
+				resp2.LineageName = "explicit-lineage"
+				resp2.LineageType = "SINGLE_GENERATION"
+				resp2.SANs = []string{"www.example.com", "new.example.com"}
+				mockCreateLineage(m, req2, resp2)
+				mockGetLineage(m, 500007, resp2, 1)
+				mockDeleteLineage(m, 500007)
+			},
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResourceCloudCertificatesLineage/create_explicit_name_type.tf"),
+					Check: test.NewStateChecker(dsName).
+						CheckEqual("lineage_id", "500006").
+						CheckEqual("lineage_name", "explicit-lineage").
+						Build(),
+				},
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResourceCloudCertificatesLineage/update_explicit_name_sans.tf"),
+					Check: test.NewStateChecker(dsName).
+						CheckEqual("lineage_id", "500007").
+						CheckEqual("lineage_name", "explicit-lineage").
+						CheckEqual("sans.#", "2").
+						CheckSetContains("sans", "www.example.com").
+						CheckSetContains("sans", "new.example.com").
 						Build(),
 				},
 			},

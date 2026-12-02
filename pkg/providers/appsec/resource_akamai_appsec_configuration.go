@@ -203,7 +203,7 @@ func resourceConfigurationRead(ctx context.Context, d *schema.ResourceData, m in
 		return diag.Errorf("%s: %s", tf.ErrValueSet, err.Error())
 	}
 
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -273,7 +273,7 @@ func resourceConfigurationUpdate(ctx context.Context, d *schema.ResourceData, m 
 			hostnames = append(hostnames, hostname)
 		}
 
-		version, err := getModifiableConfigVersion(ctx, configID, "configuration", client)
+		version, err := getModifiableConfigVersion(ctx, configID, "configuration", client, meta.Cache())
 		if err != nil {
 			return diag.FromErr(err)
 		}

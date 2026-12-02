@@ -47,7 +47,7 @@ func dataSourceBotEndpointCoverageReportRead(ctx context.Context, d *schema.Reso
 
 	var version int64
 	if configID != 0 {
-		version, err = getLatestConfigVersion(ctx, configID, meta.Client().GetAPPSEC())
+		version, err = getLatestConfigVersion(ctx, configID, meta.Client().GetAPPSEC(), meta.Cache())
 		if err != nil {
 			return diag.FromErr(err)
 		}

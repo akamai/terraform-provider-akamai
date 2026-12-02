@@ -17,7 +17,7 @@ The Akamai Provider requires Go 1.26 or later to build from source.
 
 Starting from version 11.0.0, some new features introduced within Akamai Provider utilize Terraform Actions, which require Terraform 1.14.0 or newer. If you do not plan to use Actions, you can safely use lower version of Terraform.
 
-The provider has been tested with Terraform up to version 1.15.5. Versions newer than 1.15.5 may work, but are not officially supported. 
+The provider has been tested with Terraform up to version 1.16.7. Versions newer than 1.16.7 may work, but are not officially supported.
 
 ## Installation
 

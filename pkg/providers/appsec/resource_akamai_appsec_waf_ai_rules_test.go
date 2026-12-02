@@ -30,6 +30,8 @@ func TestWAFAIRulesResource(t *testing.T) {
 
 	aiRulesRespDeny := aiRulesRespWithAction(aiRulesResp, 3001000, "deny")
 	aiRulesRespAlert := aiRulesRespWithAction(aiRulesResp, 3001000, "alert")
+	aiRulesRespCMDDeny := aiRulesRespWithAction(aiRulesResp, 3001002, "deny")
+	aiRulesRespCMDAlert := aiRulesRespWithAction(aiRulesResp, 3001002, "alert")
 
 	statusChecker := test.NewStateChecker("akamai_appsec_waf_ai_rules.test").
 		CheckEqual("config_id", "111111").
@@ -40,6 +42,12 @@ func TestWAFAIRulesResource(t *testing.T) {
 		CheckEqual("security_policy_id", "2222_333333").
 		CheckEqual("rule_id", "3001000").
 		CheckEqual("rule_description", `A SQL Injection attack consists of insertion or "injection" of a SQL query via the input data from the client to the application.`)
+
+	cmdActionChecker := test.NewStateChecker("akamai_appsec_waf_ai_rules.test").
+		CheckEqual("config_id", "111111").
+		CheckEqual("security_policy_id", "2222_333333").
+		CheckEqual("rule_id", "3001002").
+		CheckEqual("rule_description", "Command injection attacks are a type of injection where the goal is execution of arbitrary commands on the host operating system via a vulnerable application.")
 
 	tests := map[string]struct {
 		init  func(*appsec.Mock)
@@ -336,6 +344,91 @@ func TestWAFAIRulesResource(t *testing.T) {
 				{
 					Config:      testutils.LoadFixtureString(t, "testdata/TestResWafAIRules/create_waf_ai_rules_status.tf"),
 					ExpectError: regexp.MustCompile("Error: fetching modifiable config version"),
+				},
+			},
+		},
+		"action mode - create and read rule 3001002 (CMD) action": {
+			init: func(m *appsec.Mock) {
+				// Create: modifiable version + findAIRule + update action
+				mockGetConfiguration(m, 1)
+				mockListWAFAIRulesForResource(m, aiRulesResp, 1)
+				mockUpdateAIRuleAction(m, 3001002, 1, "deny", 1)
+				// Post-create Read: findAIRule returns current action
+				mockGetConfiguration(m, 1)
+				mockListWAFAIRulesForResource(m, aiRulesRespCMDDeny, 1)
+				// Destroy: reset action to none
+				mockGetConfiguration(m, 1)
+				mockUpdateAIRuleAction(m, 3001002, 1, "none", 1)
+			},
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResWafAIRules/waf_ai_rule_action_cmd.tf"),
+					Check: cmdActionChecker.
+						CheckEqual("action", "deny").
+						Build(),
+				},
+			},
+		},
+		"action mode - update rule 3001002 (CMD) from deny to alert": {
+			init: func(m *appsec.Mock) {
+				// Step 1: Create deny + post-create Read
+				mockGetConfiguration(m, 1)
+				mockListWAFAIRulesForResource(m, aiRulesResp, 1)
+				mockUpdateAIRuleAction(m, 3001002, 1, "deny", 1)
+				mockGetConfiguration(m, 1)
+				mockListWAFAIRulesForResource(m, aiRulesRespCMDDeny, 1)
+				// Step 2: plan Read + Update alert + post-update Read
+				mockGetConfiguration(m, 1)
+				mockListWAFAIRulesForResource(m, aiRulesRespCMDDeny, 1)
+				mockGetConfiguration(m, 1)
+				mockUpdateAIRuleAction(m, 3001002, 1, "alert", 1)
+				mockGetConfiguration(m, 1)
+				mockListWAFAIRulesForResource(m, aiRulesRespCMDAlert, 1)
+				// Destroy: reset action to none
+				mockGetConfiguration(m, 1)
+				mockUpdateAIRuleAction(m, 3001002, 1, "none", 1)
+			},
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResWafAIRules/waf_ai_rule_action_cmd.tf"),
+					Check: cmdActionChecker.
+						CheckEqual("action", "deny").
+						Build(),
+				},
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResWafAIRules/update_waf_ai_rules_action_cmd.tf"),
+					Check: cmdActionChecker.
+						CheckEqual("action", "alert").
+						Build(),
+				},
+			},
+		},
+		"import action mode - rule 3001002 (CMD)": {
+			init: func(m *appsec.Mock) {
+				// ImportState: getLatestConfigVersion + findAIRule
+				mockGetConfiguration(m, 1)
+				mockListWAFAIRulesForResource(m, aiRulesRespCMDDeny, 1)
+				// Post-import Read
+				mockGetConfiguration(m, 1)
+				mockListWAFAIRulesForResource(m, aiRulesRespCMDDeny, 1)
+				// Destroy: reset action to none
+				mockGetConfiguration(m, 1)
+				mockUpdateAIRuleAction(m, 3001002, 1, "none", 1)
+			},
+			steps: []resource.TestStep{
+				{
+					Config:        testutils.LoadFixtureString(t, "testdata/TestResWafAIRules/waf_ai_rule_action_cmd.tf"),
+					ImportState:   true,
+					ImportStateId: "111111:2222_333333:3001002",
+					ResourceName:  "akamai_appsec_waf_ai_rules.test",
+					ImportStateCheck: test.NewImportChecker().
+						CheckEqual("config_id", "111111").
+						CheckEqual("security_policy_id", "2222_333333").
+						CheckEqual("rule_id", "3001002").
+						CheckEqual("action", "deny").
+						CheckEqual("rule_description", "Command injection attacks are a type of injection where the goal is execution of arbitrary commands on the host operating system via a vulnerable application.").
+						Build(),
+					ImportStatePersist: true,
 				},
 			},
 		},

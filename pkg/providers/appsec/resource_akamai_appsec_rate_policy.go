@@ -57,6 +57,7 @@ func resourceRatePolicy() *schema.Resource {
 func resourceRatePolicyCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	meta := meta.Must(m)
 	client := meta.Client().GetAPPSEC()
+	passedCache := meta.Cache()
 	logger := meta.Log("APPSEC", "resourceRatePolicyCreate")
 	logger.Debugf("in resourceRatePolicyCreate")
 
@@ -64,12 +65,12 @@ func resourceRatePolicyCreate(ctx context.Context, d *schema.ResourceData, m int
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "ratePolicy", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "ratePolicy", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	defer invalidateRatePolicyCache(configID, version, logger)
+	defer invalidateRatePolicyCache(configID, version, logger, passedCache)
 
 	jsonpostpayload := d.Get("rate_policy")
 	jsonPayloadRaw := []byte(jsonpostpayload.(string))
@@ -90,7 +91,7 @@ func resourceRatePolicyCreate(ctx context.Context, d *schema.ResourceData, m int
 	d.SetId(fmt.Sprintf("%d:%d", createRatePolicy.ConfigID, ratepolicy.ID))
 
 	// Drop the cached list before reading back, otherwise the read would not see the new policy.
-	invalidateRatePolicyCache(configID, version, logger)
+	invalidateRatePolicyCache(configID, version, logger, passedCache)
 	return resourceRatePolicyRead(ctx, d, m)
 }
 
@@ -109,7 +110,7 @@ func resourceRatePolicyRead(ctx context.Context, d *schema.ResourceData, m inter
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -155,6 +156,7 @@ func resourceRatePolicyRead(ctx context.Context, d *schema.ResourceData, m inter
 func resourceRatePolicyUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	meta := meta.Must(m)
 	client := meta.Client().GetAPPSEC()
+	passedCache := meta.Cache()
 	logger := meta.Log("APPSEC", "resourceRatePolicyUpdate")
 	logger.Debugf("in resourceRatePolicy`Update")
 
@@ -176,12 +178,12 @@ func resourceRatePolicyUpdate(ctx context.Context, d *schema.ResourceData, m int
 	jsonPayloadRaw := []byte(jsonpostpayload.(string))
 	rawJSON := (json.RawMessage)(jsonPayloadRaw)
 
-	version, err := getModifiableConfigVersion(ctx, configID, "ratePolicy", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "ratePolicy", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	defer invalidateRatePolicyCache(configID, version, logger)
+	defer invalidateRatePolicyCache(configID, version, logger, passedCache)
 
 	updateRatePolicy := appsec.UpdateRatePolicyRequest{
 		ConfigID:       configID,
@@ -196,13 +198,14 @@ func resourceRatePolicyUpdate(ctx context.Context, d *schema.ResourceData, m int
 	}
 
 	// Drop the cached list before reading back, otherwise the read would return the pre-update policy.
-	invalidateRatePolicyCache(configID, version, logger)
+	invalidateRatePolicyCache(configID, version, logger, passedCache)
 	return resourceRatePolicyRead(ctx, d, m)
 }
 
 func resourceRatePolicyDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	meta := meta.Must(m)
 	client := meta.Client().GetAPPSEC()
+	passedCache := meta.Cache()
 	logger := meta.Log("APPSEC", "resourceRatePolicyDelete")
 	logger.Debugf("in resourceRatePolicyDelete")
 
@@ -215,7 +218,7 @@ func resourceRatePolicyDelete(ctx context.Context, d *schema.ResourceData, m int
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "ratePolicy", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "ratePolicy", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -225,7 +228,7 @@ func resourceRatePolicyDelete(ctx context.Context, d *schema.ResourceData, m int
 		return diag.FromErr(err)
 	}
 
-	defer invalidateRatePolicyCache(configID, version, logger)
+	defer invalidateRatePolicyCache(configID, version, logger, passedCache)
 
 	deleteRatePolicy := appsec.RemoveRatePolicyRequest{
 		ConfigID:      configID,

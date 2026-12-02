@@ -67,7 +67,7 @@ func resourcePenaltyBoxConditionsCreate(ctx context.Context, d *schema.ResourceD
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "penaltyBoxConditions", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "penaltyBoxConditions", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -109,7 +109,7 @@ func resourcePenaltyBoxConditionsRead(ctx context.Context, d *schema.ResourceDat
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -158,7 +158,7 @@ func resourcePenaltyBoxConditionsUpdate(ctx context.Context, d *schema.ResourceD
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "penaltyBoxAction", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "penaltyBoxAction", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -200,7 +200,7 @@ func resourcePenaltyBoxConditionsDelete(ctx context.Context, d *schema.ResourceD
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "penaltyBoxAction", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "penaltyBoxAction", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}

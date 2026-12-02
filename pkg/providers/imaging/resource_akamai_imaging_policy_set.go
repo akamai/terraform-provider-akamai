@@ -31,6 +31,50 @@ func resourceImagingPolicySet() *schema.Resource {
 				ForceNew:         true,
 				DiffSuppressFunc: diffSuppressPolicySetContract,
 			},
+			"environments": {
+				Type:        schema.TypeList,
+				Computed:    true,
+				Description: "The Delivery Manager environments where this policy set is deployed.",
+				Elem: &schema.Resource{
+					Schema: map[string]*schema.Schema{
+						"workspace_name": {
+							Type:        schema.TypeString,
+							Computed:    true,
+							Description: "Name of the Delivery Manager workspace that unifies all resources for your application or service.",
+						},
+						"environment_name": {
+							Type:        schema.TypeString,
+							Computed:    true,
+							Description: "Name of the Delivery Manager environment that uniquely identifies it within a workspace.",
+						},
+						"activations": {
+							Type:        schema.TypeList,
+							Computed:    true,
+							Description: "The activations for Delivery Manager environments using this policy set.",
+							Elem: &schema.Resource{
+								Schema: map[string]*schema.Schema{
+									"network": {
+										Type:     schema.TypeString,
+										Computed: true,
+										Description: "The network you activate on, either `AKAMAI_STAGING` for an isolated test network that mirrors the final deployment, " +
+											"or `AKAMAI_PRODUCTION` for the public-facing network, handling live traffic for your application or service.",
+									},
+									"activation_id": {
+										Type:        schema.TypeInt,
+										Computed:    true,
+										Description: "The Delivery Manager activation's unique identifier.",
+									},
+									"workspace_name": {
+										Type:        schema.TypeString,
+										Computed:    true,
+										Description: "Name of the Delivery Manager workspace that unifies all resources for your application or service.",
+									},
+								},
+							},
+						},
+					},
+				},
+			},
 			"name": {
 				Type:        schema.TypeString,
 				Required:    true,
@@ -146,10 +190,28 @@ func resourceImagingPolicySetRead(ctx context.Context, rd *schema.ResourceData, 
 		return diag.FromErr(err)
 	}
 
+	environments := make([]map[string]any, len(policySet.Environments))
+	for i, environment := range policySet.Environments {
+		activations := make([]map[string]any, len(environment.Activations))
+		for j, activation := range environment.Activations {
+			activations[j] = map[string]any{
+				"network":        activation.Network,
+				"activation_id":  activation.ActivationID,
+				"workspace_name": activation.WorkspaceName,
+			}
+		}
+		environments[i] = map[string]any{
+			"workspace_name":   environment.WorkspaceName,
+			"environment_name": environment.EnvironmentName,
+			"activations":      activations,
+		}
+	}
+
 	attrs := map[string]interface{}{
-		"name":   policySet.Name,
-		"region": policySet.Region,
-		"type":   policySet.Type,
+		"environments": environments,
+		"name":         policySet.Name,
+		"region":       policySet.Region,
+		"type":         policySet.Type,
 	}
 	if err = tf.SetAttrs(rd, attrs); err != nil {
 		return diag.FromErr(err)

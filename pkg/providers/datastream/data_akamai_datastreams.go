@@ -1,17 +1,21 @@
 package datastream
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/session"
+	"github.com/akamai/terraform-provider-akamai/v12/internal/pagination"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/ptr"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/tf"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/meta"
 
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/datastream"
+	v4 "github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/datastream/v4"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
@@ -25,18 +29,30 @@ func dataAkamaiDatastreamStreams() *schema.Resource {
 			"log_type": {
 				Type:        schema.TypeString,
 				Optional:    true,
-				Description: "The log type of the stream. Valid values are `CDN`, `APPSEC`, and `ANSWERX`. If not specified, defaults to 'CDN'.",
+				Description: "The log type of the stream. Valid values are `CDN`, `APPSEC`, `ANSWERX`, `EDGEWORKERS`, `EDNS`, and `GTM`. If not specified, defaults to `CDN`.",
 				Default:     string(datastream.LogTypeCDN),
 				ValidateDiagFunc: validation.ToDiagFunc(validation.StringInSlice([]string{
 					string(datastream.LogTypeCDN),
 					string(datastream.LogTypeAppSec),
 					string(datastream.LogTypeAnswerX),
+					string(datastream.LogTypeEdgeWorkers),
+					string(datastream.LogTypeEDNS),
+					string(datastream.LogTypeGTM),
 				}, true)),
+			},
+			"delivery_manager_support": {
+				Type:     schema.TypeBool,
+				Optional: true,
+				Default:  false,
+				Description: "Lists the streams with Delivery Manager support (Beta). " +
+					"By default, the list shows the properties of a stream and hides the streams that have only environments. " +
+					"With Delivery Manager support, it shows both the properties and the environments of every stream. " +
+					"Only the `CDN` log type supports it, and `group_id` can't be used with it.",
 			},
 			"group_id": {
 				Type:        schema.TypeInt,
 				Optional:    true,
-				Description: "Identifies the group where the stream is created.",
+				Description: "Identifies the group where the stream is created. Required when `log_type` is `EDGEWORKERS`. Not supported with `delivery_manager_support = true`.",
 			},
 			"streams_details": {
 				Type:        schema.TypeSet,
@@ -94,6 +110,65 @@ func dataAkamaiDatastreamStreams() *schema.Resource {
 										Type:        schema.TypeString,
 										Computed:    true,
 										Description: "The integration mode for the property in datastream (e.g., PM_DEPENDENT, HYBRID, DS_MANAGED).",
+									},
+								},
+							},
+						},
+						"zones": {
+							Type:        schema.TypeList,
+							Computed:    true,
+							Description: "Edge DNS zones associated with an EDNS stream.",
+							Elem: &schema.Resource{
+								Schema: map[string]*schema.Schema{
+									"zone_id": {
+										Type:        schema.TypeInt,
+										Computed:    true,
+										Description: "The identifier of the zone.",
+									},
+									"zone_name": {
+										Type:        schema.TypeString,
+										Computed:    true,
+										Description: "The name of the zone.",
+									},
+								},
+							},
+						},
+						"environments": {
+							Type:        schema.TypeList,
+							Computed:    true,
+							Description: "List of environments associated with the stream. Populated only when `delivery_manager_support = true`.",
+							Elem: &schema.Resource{
+								Schema: map[string]*schema.Schema{
+									"environment_id": {
+										Type:        schema.TypeInt,
+										Computed:    true,
+										Description: "The identifier of the environment.",
+									},
+									"environment_name": {
+										Type:        schema.TypeString,
+										Computed:    true,
+										Description: "The descriptive label for the environment.",
+									},
+									"workspace_id": {
+										Type:        schema.TypeInt,
+										Computed:    true,
+										Description: "The identifier of the workspace of the environment.",
+									},
+									"workspace_name": {
+										Type:        schema.TypeString,
+										Computed:    true,
+										Description: "The name of the workspace of the environment.",
+									},
+									"hostname_list": {
+										Type:        schema.TypeList,
+										Computed:    true,
+										Elem:        &schema.Schema{Type: schema.TypeString},
+										Description: "The hostnames associated with the environment.",
+									},
+									"integration_type": {
+										Type:        schema.TypeString,
+										Computed:    true,
+										Description: "The integration mode for the environment in datastream (e.g., DS_MANAGED).",
 									},
 								},
 							},
@@ -210,8 +285,18 @@ func dataDatastreamStreamsRead(ctx context.Context, d *schema.ResourceData, m in
 		return diag.FromErr(err)
 	}
 
+	if deliveryManagerSupport(d) {
+		return dataDatastreamStreamsReadV4(ctx, d, meta, logType, groupIDInt)
+	}
+
 	req := datastream.ListStreamsRequest{}
 	req.LogType = datastream.LogType(strings.ToUpper(logType))
+	// The API lists EdgeWorkers streams only for a group and answers with an empty list otherwise, which would look
+	// like an account without streams.
+	if req.LogType == datastream.LogTypeEdgeWorkers && groupIDInt == 0 {
+		return diag.Errorf("`group_id` is required when log_type is %q, "+
+			"because the API lists the streams of this log type only for a group", datastream.LogTypeEdgeWorkers)
+	}
 	resID := "akamai_datastreams"
 	if groupIDInt != 0 {
 
@@ -236,6 +321,121 @@ func dataDatastreamStreamsRead(ctx context.Context, d *schema.ResourceData, m in
 	return nil
 }
 
+// dataDatastreamStreamsReadV4 lists the streams with the DataStream V4 API, which returns both the properties and
+// the environments of a stream.
+func dataDatastreamStreamsReadV4(ctx context.Context, d *schema.ResourceData, m meta.Meta, logType string, groupID int) diag.Diagnostics {
+	normalizedLogType := datastream.LogType(strings.ToUpper(logType))
+	streamType, supported := v4StreamTypeFor(normalizedLogType)
+	if !supported {
+		return diag.FromErr(logTypeNotSupportedByV4(normalizedLogType))
+	}
+	if groupID != 0 {
+		return diag.Errorf("`group_id` isn't supported with `delivery_manager_support = true`, because the API lists the streams of the account")
+	}
+
+	client := m.Client().GetDataStreamV4()
+	streams, err := pagination.Collect(ctx, pagination.Options[v4.Stream, v4.ListStreamsResponse]{
+		PageSize: v4StreamsPageSize,
+		Fetch: func(ctx context.Context, cursor string, pageSize int) (*v4.ListStreamsResponse, error) {
+			return client.ListStreams(ctx, v4.ListStreamsRequest{StreamType: streamType, Limit: int64(pageSize), Cursor: cursor})
+		},
+		Items: func(page *v4.ListStreamsResponse) []v4.Stream { return page.Streams },
+		NextCursor: func(page *v4.ListStreamsResponse) *string {
+			if page.Pagination == nil || page.Pagination.NextCursor == nil || *page.Pagination.NextCursor == "" {
+				return nil
+			}
+			return page.Pagination.NextCursor
+		},
+	})
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	m.Log("datastream", "dataDatastreamStreamsReadV4").Debugf("Fetched %d streams", len(streams))
+
+	attrs, err := createV4StreamsAttrs(streams)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("streams_details", attrs); err != nil {
+		return diag.Errorf("%v: %s", tf.ErrValueSet, err.Error())
+	}
+
+	d.SetId("akamai_datastreams_v4")
+	return nil
+}
+
+// v4StreamsPageSize is the number of streams requested per page of the DataStream V4 API.
+const v4StreamsPageSize = 100
+
+// createV4StreamsAttrs converts the streams of the DataStream V4 API. The API doesn't return the group and the
+// contract of a stream, so the two attributes stay empty. It returns an error for an object that is neither a property
+// nor an environment, so that the data source doesn't report an incomplete list of associations.
+func createV4StreamsAttrs(streams []v4.Stream) ([]any, error) {
+	streamsAttrs := make([]any, 0, len(streams))
+	for _, stream := range streams {
+		properties := make([]any, 0, len(stream.Objects))
+		environments := make([]any, 0, len(stream.Objects))
+		for _, object := range stream.Objects {
+			switch {
+			case object.PropertyID != nil:
+				property := map[string]any{
+					"property_id":   int(*object.PropertyID),
+					"property_name": deref(object.Name),
+				}
+				if object.IntegrationType != nil {
+					property["integration_type"] = *object.IntegrationType
+				}
+				properties = append(properties, property)
+			case object.EnvironmentID != nil:
+				environment := map[string]any{
+					"environment_id":   int(*object.EnvironmentID),
+					"environment_name": deref(object.Name),
+					"workspace_id":     int(deref(object.WorkspaceID)),
+					"workspace_name":   deref(object.WorkspaceName),
+					"hostname_list":    sortedStrings(object.HostnameList),
+				}
+				if object.IntegrationType != nil {
+					environment["integration_type"] = *object.IntegrationType
+				}
+				environments = append(environments, environment)
+			default:
+				return nil, errObjectWithoutID(stream.ID)
+			}
+		}
+		// the API can return the objects in any order, so the associations are sorted to keep the state stable.
+		sortByKey(properties, "property_id")
+		sortByKey(environments, "environment_id")
+		status, err := v4StatusToStreamStatus(deref(stream.Status))
+		if err != nil {
+			return nil, fmt.Errorf("stream %d: %w", stream.ID, err)
+		}
+		streamAttr := map[string]any{
+			"stream_status":   string(status),
+			"created_by":      deref(stream.CreatedBy),
+			"created_date":    formatV4Time(stream.CreatedAt),
+			"modified_by":     deref(stream.UpdatedBy),
+			"modified_date":   formatV4Time(stream.UpdatedAt),
+			"latest_version":  int(deref(stream.LatestVersion)),
+			"stream_version":  int(deref(stream.LatestVersion)),
+			"product_id":      deref(stream.ProductID),
+			"properties":      properties,
+			"environments":    environments,
+			"stream_id":       int(stream.ID),
+			"stream_name":     stream.Name,
+			"log_type":        string(datastream.LogTypeCDN),
+			"app_sec_configs": []any{},
+			"service_ids":     []any{},
+		}
+		if stream.IntegrationType != nil {
+			streamAttr["integration_type"] = *stream.IntegrationType
+		}
+		streamsAttrs = append(streamsAttrs, streamAttr)
+	}
+
+	return streamsAttrs, nil
+}
+
 func createStreamsAttrs(streams []datastream.StreamDetails) []interface{} {
 	streamsAttrs := make([]interface{}, 0, len(streams))
 	for _, stream := range streams {
@@ -256,6 +456,8 @@ func createStreamsAttrs(streams []datastream.StreamDetails) []interface{} {
 			"log_type":        string(stream.LogType),
 			"app_sec_configs": createAppSecConfigsAttrs(stream.AppSecConfigs),
 			"service_ids":     createAnswerXServiceIDsAttrs(stream.AnswerXServiceIDs),
+			"environments":    []any{},
+			"zones":           createZonesAttrs(stream.Zones),
 		}
 		// Only set integration_type if it's non-empty (API may not return the field)
 		if stream.IntegrationType != "" {
@@ -265,6 +467,20 @@ func createStreamsAttrs(streams []datastream.StreamDetails) []interface{} {
 	}
 
 	return streamsAttrs
+}
+
+// createZonesAttrs converts the zones of an EDNS stream. The API can return them in any order, so they are sorted by
+// name and ID to keep the state stable.
+func createZonesAttrs(zones []datastream.Zone) []any {
+	sorted := slices.Clone(zones)
+	slices.SortStableFunc(sorted, func(a, b datastream.Zone) int {
+		return cmp.Or(cmp.Compare(a.ZoneName, b.ZoneName), cmp.Compare(a.ZoneID, b.ZoneID))
+	})
+	result := make([]any, 0, len(sorted))
+	for _, zone := range sorted {
+		result = append(result, map[string]any{"zone_id": zone.ZoneID, "zone_name": zone.ZoneName})
+	}
+	return result
 }
 
 func createAppSecConfigsAttrs(configs []datastream.AppSecConfig) []interface{} {
@@ -308,4 +524,17 @@ func createAnswerXServiceIDsAttrs(answerXServiceIDs []datastream.AnswerXServiceD
 		})
 	}
 	return result
+}
+
+// sortedStrings returns a sorted copy of the list, so that an API that returns the members of an unordered association
+// in another order doesn't change the state.
+func sortedStrings(items []string) []string {
+	return slices.Sorted(slices.Values(items))
+}
+
+// sortByKey sorts the maps of a list by the integer under the key.
+func sortByKey(items []any, key string) {
+	slices.SortStableFunc(items, func(a, b any) int {
+		return cmp.Compare(a.(map[string]any)[key].(int), b.(map[string]any)[key].(int))
+	})
 }

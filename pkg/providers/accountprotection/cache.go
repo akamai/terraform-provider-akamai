@@ -24,7 +24,7 @@ func getProtectedOperations(ctx context.Context, request apr.GetProtectedOperati
 
 	cacheKey := fmt.Sprintf("%s:%d:%d:%s", "aprGetProtectedOperations", request.ConfigID, request.Version, request.SecurityPolicyID)
 	protectedOperations := &apr.ListProtectedOperationsResponse{}
-	err := cache.Get(cache.BucketName(SubproviderName), cacheKey, protectedOperations)
+	err := meta.Cache().Get(cache.BucketName(SubproviderName), cacheKey, protectedOperations)
 	if err == nil {
 		return filterProtectedOperation(protectedOperations, request, logger)
 	}
@@ -59,7 +59,7 @@ func getProtectedOperations(ctx context.Context, request apr.GetProtectedOperati
 		return nil, err
 	}
 
-	err = cache.Set(cache.BucketName(SubproviderName), cacheKey, protectedOperations)
+	err = meta.Cache().Set(cache.BucketName(SubproviderName), cacheKey, protectedOperations)
 	if err != nil && !errors.Is(err, cache.ErrDisabled) {
 		logger.Errorf("error caching protectedOperations into cache: %s", err.Error())
 		return nil, err

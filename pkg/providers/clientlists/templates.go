@@ -51,7 +51,7 @@ func GetTemplate(ots map[string]*OutputTemplate, key string) (*OutputTemplate, e
 }
 
 // RenderTemplates renders template and returns it as a string
-func RenderTemplates(ots map[string]*OutputTemplate, key string, str interface{}) (string, error) {
+func RenderTemplates(ots map[string]*OutputTemplate, key string, str any) (string, error) {
 	var ostr, tstr bytes.Buffer
 	templ, err := GetTemplate(ots, key)
 

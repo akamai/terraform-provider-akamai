@@ -53,7 +53,7 @@ func dataSourcePenaltyBoxConditionsRead(ctx context.Context, d *schema.ResourceD
 	}
 	penaltyBoxConditionsReq.ConfigID = configID
 
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}

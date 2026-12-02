@@ -525,11 +525,12 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 		CheckEqual("versions.1.signature_algorithm", "SHA256_WITH_RSA")
 
 	tests := map[string]struct {
-		init           func(*mtlskeystore.Mock, clientCertificateData, clientCertificateData)
-		mockData       clientCertificateData
-		mockUpdateData clientCertificateData
-		steps          []resource.TestStep
-		error          *regexp.Regexp
+		init            func(*mtlskeystore.Mock, clientCertificateData, clientCertificateData)
+		mockData        clientCertificateData
+		mockUpdateData  clientCertificateData
+		steps           []resource.TestStep
+		error           *regexp.Regexp
+		pollingInterval time.Duration
 	}{
 		"happy path - create client certificate without optionals": {
 			init: func(m *mtlskeystore.Mock, testData clientCertificateData, _ clientCertificateData) {
@@ -541,7 +542,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
 			mockData: testClientCertificateWithoutSubject(),
@@ -561,7 +562,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
 			mockData: testClientCertificateWithOptionals(),
@@ -581,7 +582,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
 			mockData: testClientCertificateWithContractPrefix(),
@@ -612,7 +613,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
 			mockData: testClientCertificateWithoutSubject(),
@@ -652,7 +653,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
 			mockData: testClientCertificateWithoutSubject(),
@@ -689,7 +690,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
 			mockData: testClientCertificateWithoutSubject(),
@@ -728,7 +729,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testUpdateData).Twice()
 				mockListClientCertificateAkamaiVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testUpdateData.versions, testUpdateData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testUpdateData.versions, testUpdateData.certificateID, 2)
 				mockDeleteClientCertificateAkamaiVersion(m, testUpdateData.versions, testUpdateData.certificateID, 1)
 			},
@@ -765,7 +766,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testUpdateData).Twice()
 				mockListClientCertificateAkamaiVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testUpdateData.versions, testUpdateData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testUpdateData.versions, testUpdateData.certificateID, 2)
 				mockDeleteClientCertificateAkamaiVersion(m, testUpdateData.versions, testUpdateData.certificateID, 1)
 			},
@@ -805,7 +806,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testUpdateData).Once()
 				mockListClientCertificateAkamaiVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Once()
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Once()
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testUpdateData.versions, testUpdateData.certificateID, 2).Once()
 				mockDeleteClientCertificateAkamaiVersion(m, testUpdateData.versions, testUpdateData.certificateID, 1).Once()
 			},
@@ -868,7 +869,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData).Once()
 				mockListClientCertificateAkamaiVersions(t, m, postRotationVersions, testData.certificateID).Once()
 				//Delete
-				mockListClientCertificateAkamaiVersions(t, m, postRotationVersions, testUpdateData.certificateID).Once()
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, postRotationVersions, testUpdateData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, postRotationVersions, testUpdateData.certificateID, 2).Once()
 				mockDeleteClientCertificateAkamaiVersion(m, postRotationVersions, testUpdateData.certificateID, 1).Once()
 			},
@@ -910,7 +911,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testUpdateData).Twice()
 				mockListClientCertificateAkamaiVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testUpdateData.versions, testUpdateData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testUpdateData.versions, testUpdateData.certificateID, 1)
 			},
 			mockData:       testClientCertificateWithoutSubject(),
@@ -935,7 +936,6 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 		},
 		"happy path - check poling mechanism": {
 			init: func(m *mtlskeystore.Mock, testData clientCertificateData, _ clientCertificateData) {
-				pollingDuration = 1 * time.Millisecond
 				mockCreateClientCertificateAkamai(m, testData)
 				// first tick of polling mechanism
 				testData.versions[0].status = "DEPLOYMENT_PENDING"
@@ -949,10 +949,11 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
-			mockData: testClientCertificateWithoutSubject(),
+			mockData:        testClientCertificateWithoutSubject(),
+			pollingInterval: time.Millisecond,
 			steps: []resource.TestStep{
 				{
 					Config: testutils.LoadFixtureString(t, "testdata/TestResClientCertificateAkamai/create.tf"),
@@ -963,7 +964,6 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 		},
 		"happy path - create client certificate with delayed propagation of versions ": {
 			init: func(m *mtlskeystore.Mock, testData clientCertificateData, _ clientCertificateData) {
-				pollingDuration = 101 * time.Millisecond
 				mockCreateClientCertificateAkamai(m, testData)
 				// first tick of polling mechanism - no versions yet
 				mockListClientCertificateAkamaiVersions(t, m, []clientCertificateVersionData{}, testData.certificateID)
@@ -975,10 +975,11 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
-			mockData: testClientCertificateWithoutSubject(),
+			mockData:        testClientCertificateWithoutSubject(),
+			pollingInterval: 101 * time.Millisecond,
 			steps: []resource.TestStep{
 				{
 					Config: testutils.LoadFixtureString(t, "testdata/TestResClientCertificateAkamai/create.tf"),
@@ -1005,7 +1006,8 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockListClientCertificateAkamaiVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Times(3)
 				// manual rotation of first version - error
 
-				mockListClientCertificateAkamaiVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Once()
+				// Delete
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testUpdateData.versions, testUpdateData.certificateID, 2).Once()
 				mockDeleteClientCertificateAkamaiVersion(m, testUpdateData.versions, testUpdateData.certificateID, 1).Once()
 			},
@@ -1048,7 +1050,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				// manual rotation error
 
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Once()
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testUpdateData.versions, testUpdateData.certificateID, 2).Once()
 				mockDeleteClientCertificateAkamaiVersion(m, testUpdateData.versions, testUpdateData.certificateID, 1).Once()
 			},
@@ -1074,17 +1076,17 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 		},
 		"error - create client certificate timeout exceeded": {
 			init: func(m *mtlskeystore.Mock, testData clientCertificateData, _ clientCertificateData) {
-				pollingDuration = 10 * time.Millisecond
 				mockCreateClientCertificateAkamai(m, testData)
 				testData.versions[0].status = "DEPLOYMENT_PENDING"
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID).Times(0)
+				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID).Once()
 
 			},
-			mockData: testClientCertificateWithoutSubject(),
+			mockData:        testClientCertificateWithoutSubject(),
+			pollingInterval: 2 * time.Second,
 			steps: []resource.TestStep{
 				{
 					Config:      testutils.LoadFixtureString(t, "testdata/TestResClientCertificateAkamai/create_with_timeout.tf"),
-					ExpectError: regexp.MustCompile("deployment exeeded specified limit"),
+					ExpectError: regexp.MustCompile("deployment exceeded specified limit"),
 				},
 			},
 		},
@@ -1102,15 +1104,15 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockRotateClientCertificateAkamai(m, testData.certificateID).Once()
 				testUpdateData.versions[0].status = "DEPLOYMENT_PENDING"
 				mockListClientCertificateAkamaiVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Once()
-				pollingDuration = 1 * time.Second
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Times(0)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testUpdateData.versions, testUpdateData.certificateID, 2).Once()
 				mockDeleteClientCertificateAkamaiVersion(m, testUpdateData.versions, testUpdateData.certificateID, 1).Once()
 
 			},
-			mockData:       testClientCertificateWithoutSubject(),
-			mockUpdateData: testClientCertificateWith2Versions(),
+			mockData:        testClientCertificateWithoutSubject(),
+			mockUpdateData:  testClientCertificateWith2Versions(),
+			pollingInterval: 2 * time.Second,
 			steps: []resource.TestStep{
 				{
 					Config:  testutils.LoadFixtureString(t, "testdata/TestResClientCertificateAkamai/create.tf"),
@@ -1120,7 +1122,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				},
 				{
 					Config:      testutils.LoadFixtureString(t, "testdata/TestResClientCertificateAkamai/rotation_timeout.tf"),
-					ExpectError: regexp.MustCompile("deployment exeeded specified limit"),
+					ExpectError: regexp.MustCompile("deployment exceeded specified limit"),
 				},
 			},
 		},
@@ -1140,7 +1142,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				}).Return(nil, fmt.Errorf("unable to Rotate Client Certificate")).Once()
 
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testUpdateData.versions, testUpdateData.certificateID).Once()
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testUpdateData.versions, testUpdateData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testUpdateData.versions, testUpdateData.certificateID, 2).Once()
 				mockDeleteClientCertificateAkamaiVersion(m, testUpdateData.versions, testUpdateData.certificateID, 1).Once()
 			},
@@ -1169,7 +1171,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData).Twice()
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID).Twice()
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
 			mockData: testClientCertificateWithoutSubject(),
@@ -1195,7 +1197,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData).Twice()
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID).Twice()
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
 			mockData: testClientCertificateWithoutSubject(),
@@ -1221,7 +1223,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData).Twice()
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID).Twice()
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
 			mockData: testClientCertificateWithoutSubject(),
@@ -1245,7 +1247,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData).Times(2)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID).Times(2)
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
 			mockData: testClientCertificateWithOptionals(),
@@ -1269,7 +1271,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData).Times(2)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID).Times(2)
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
 			mockData: testClientCertificateWithoutPreferredCA(),
@@ -1293,7 +1295,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData).Times(2)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID).Times(2)
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
 			mockData: testClientCertificateWithOptionals(),
@@ -1317,7 +1319,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData).Times(2)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID).Times(2)
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
 			mockData: testClientCertificateWithOptionals(),
@@ -1343,7 +1345,7 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				mockGetClientCertificateAkamai(m, testData).Twice()
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID).Twice()
 				// Delete
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
 				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
 			},
 			mockData: testClientCertificateWithoutSubject(),
@@ -1383,6 +1385,189 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 				},
 			},
 		},
+		"error - delete preflight cannot list version associations": {
+			init: func(m *mtlskeystore.Mock, testData clientCertificateData, _ clientCertificateData) {
+				mockCreateClientCertificateAkamai(m, testData)
+				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				// subject is set after creation
+				testData.subject = "/C=US/O=Akamai Technologies, Inc./OU=Example 123456789 987654321/CN=test-certificate/"
+				// Read x2: step 1 post-apply plan + step 2 (Destroy) pre-apply plan
+				mockGetClientCertificateAkamai(m, testData).Twice()
+				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID).Twice()
+				// Step 2 Destroy: ModifyPlan must surface the association preflight error and
+				// stop before issuing a version deletion.
+				m.On("ListClientCertificateVersions", testutils.MockContext, mtlskeystore.ListClientCertificateVersionsRequest{
+					CertificateID:               testData.certificateID,
+					IncludeAssociatedProperties: true,
+					IncludeAssociations:         true,
+				}).Return(nil, fmt.Errorf("association preflight failed")).Once()
+				// Cleanup after failed destroy: ModifyPlan succeeds, then Delete removes the version.
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
+				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
+			},
+			mockData: testClientCertificateWithoutSubject(),
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResClientCertificateAkamai/create.tf"),
+					Check: baseChecker.
+						Build(),
+				},
+				{
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResClientCertificateAkamai/create.tf"),
+					Destroy:     true,
+					ExpectError: regexp.MustCompile(`(?s)Cannot Delete Client Certificate Versions.*failed to get client certificate versions: association preflight failed`),
+				},
+			},
+		},
+		"error - delete preflight blocked by Property Manager property association appearing after planning": {
+			init: func(m *mtlskeystore.Mock, testData clientCertificateData, _ clientCertificateData) {
+				mockCreateClientCertificateAkamai(m, testData)
+				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				// subject is set after creation
+				testData.subject = "/C=US/O=Akamai Technologies, Inc./OU=Example 123456789 987654321/CN=test-certificate/"
+				// Read x2: step 1 post-apply plan + step 2 (Destroy) pre-apply plan
+				mockGetClientCertificateAkamai(m, testData).Twice()
+				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID).Twice()
+				// Step 2 Destroy plan: ModifyPlan sees no association.
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID)
+				// Step 2 Destroy apply: Delete must re-check associations and stop before deletion.
+				m.On("ListClientCertificateVersions", testutils.MockContext, mtlskeystore.ListClientCertificateVersionsRequest{
+					CertificateID:               testData.certificateID,
+					IncludeAssociatedProperties: true,
+					IncludeAssociations:         true,
+				}).Return(&mtlskeystore.ListClientCertificateVersionsResponse{
+					Versions: []mtlskeystore.ClientCertificateVersion{
+						{
+							Version:      testData.versions[0].version,
+							VersionGUID:  testData.versions[0].versionGUID,
+							CreatedBy:    testData.versions[0].createdBy,
+							CreatedDate:  test.NewTimeFromString(t, testData.versions[0].createdDate),
+							KeyAlgorithm: testData.versions[0].keyAlgorithm,
+							Status:       testData.versions[0].status,
+							Associations: &mtlskeystore.CertificateVersionAssociations{
+								Properties: []mtlskeystore.AssociatedProperty{
+									{AssetID: 111111, GroupID: 222222, PropertyName: "sales.west", PropertyVersion: 70},
+								},
+							},
+						},
+					},
+				}, nil).Once()
+				// Cleanup after failed destroy: ModifyPlan and Delete both see no associations.
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
+				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
+			},
+			mockData: testClientCertificateWithoutSubject(),
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResClientCertificateAkamai/create.tf"),
+					Check: baseChecker.
+						Build(),
+				},
+				{
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResClientCertificateAkamai/create.tf"),
+					Destroy:     true,
+					ExpectError: regexp.MustCompile(`cannot delete client certificate version 1: associated with 1 Property\s+Manager\s+property\(ies\)`),
+				},
+			},
+		},
+		"error - delete blocked by Property Manager property association": {
+			init: func(m *mtlskeystore.Mock, testData clientCertificateData, _ clientCertificateData) {
+				mockCreateClientCertificateAkamai(m, testData)
+				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				// subject is set after creation
+				testData.subject = "/C=US/O=Akamai Technologies, Inc./OU=Example 123456789 987654321/CN=test-certificate/"
+				// Read x2: step 1 post-apply plan + step 2 (Destroy) pre-apply plan
+				mockGetClientCertificateAkamai(m, testData).Twice()
+				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID).Twice()
+				// Step 2 Destroy plan: ModifyPlan errors due to association, apply never runs
+				m.On("ListClientCertificateVersions", testutils.MockContext, mtlskeystore.ListClientCertificateVersionsRequest{
+					CertificateID:               testData.certificateID,
+					IncludeAssociatedProperties: true,
+					IncludeAssociations:         true,
+				}).Return(&mtlskeystore.ListClientCertificateVersionsResponse{
+					Versions: []mtlskeystore.ClientCertificateVersion{
+						{
+							Version:      testData.versions[0].version,
+							VersionGUID:  testData.versions[0].versionGUID,
+							CreatedBy:    testData.versions[0].createdBy,
+							CreatedDate:  test.NewTimeFromString(t, testData.versions[0].createdDate),
+							KeyAlgorithm: testData.versions[0].keyAlgorithm,
+							Status:       testData.versions[0].status,
+							Associations: &mtlskeystore.CertificateVersionAssociations{
+								Properties: []mtlskeystore.AssociatedProperty{
+									{AssetID: 111111, GroupID: 222222, PropertyName: "sales.west", PropertyVersion: 70},
+								},
+							},
+						},
+					},
+				}, nil).Once()
+				// Cleanup after failed step 2: ModifyPlan succeeds (no associations), Delete runs
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
+				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
+			},
+			mockData: testClientCertificateWithoutSubject(),
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResClientCertificateAkamai/create.tf"),
+					Check: baseChecker.
+						Build(),
+				},
+				{
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResClientCertificateAkamai/create.tf"),
+					Destroy:     true,
+					ExpectError: regexp.MustCompile(`cannot delete client certificate version 1: associated with 1 Property\s+Manager\s+property\(ies\)`),
+				},
+			},
+		},
+		"error - delete blocked by Delivery Manager environment association": {
+			init: func(m *mtlskeystore.Mock, testData clientCertificateData, _ clientCertificateData) {
+				mockCreateClientCertificateAkamai(m, testData)
+				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				// subject is set after creation
+				testData.subject = "/C=US/O=Akamai Technologies, Inc./OU=Example 123456789 987654321/CN=test-certificate/"
+				// Read x2: step 1 post-apply plan + step 2 (Destroy) pre-apply plan
+				mockGetClientCertificateAkamai(m, testData).Twice()
+				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID).Twice()
+				// Step 2 Destroy plan: ModifyPlan errors due to association, apply never runs
+				m.On("ListClientCertificateVersions", testutils.MockContext, mtlskeystore.ListClientCertificateVersionsRequest{
+					CertificateID:               testData.certificateID,
+					IncludeAssociatedProperties: true,
+					IncludeAssociations:         true,
+				}).Return(&mtlskeystore.ListClientCertificateVersionsResponse{
+					Versions: []mtlskeystore.ClientCertificateVersion{
+						{
+							Version:      testData.versions[0].version,
+							VersionGUID:  testData.versions[0].versionGUID,
+							CreatedBy:    testData.versions[0].createdBy,
+							CreatedDate:  test.NewTimeFromString(t, testData.versions[0].createdDate),
+							KeyAlgorithm: testData.versions[0].keyAlgorithm,
+							Status:       testData.versions[0].status,
+							Associations: &mtlskeystore.CertificateVersionAssociations{
+								Environments: []mtlskeystore.AssociatedEnvironment{
+									{WorkspaceName: "my-site-ws1", EnvironmentName: "my-prod-env-1", EnvironmentVersion: 2},
+								},
+							},
+						},
+					},
+				}, nil).Once()
+				// Cleanup after failed step 2: ModifyPlan succeeds (no associations), Delete runs
+				mockListClientCertificateAkamaiVersionsForDelete(t, m, testData.versions, testData.certificateID).Twice()
+				mockDeleteClientCertificateAkamaiVersion(m, testData.versions, testData.certificateID, 1)
+			},
+			mockData: testClientCertificateWithoutSubject(),
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResClientCertificateAkamai/create.tf"),
+					Check: baseChecker.
+						Build(),
+				},
+				{
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResClientCertificateAkamai/create.tf"),
+					Destroy:     true,
+					ExpectError: regexp.MustCompile(`cannot delete client certificate version 1: associated with 1 Delivery\s+Manager\s+environment\(s\)`),
+				},
+			},
+		},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -1391,8 +1576,12 @@ func TestClientCertificateAkamaiResource(t *testing.T) {
 			if tc.init != nil {
 				tc.init(client.MTLSKeystore, tc.mockData, tc.mockUpdateData)
 			}
+			providerFactories := testutils.NewTestProtoV6ProviderFactory(client, NewSubprovider())
+			if tc.pollingInterval > 0 {
+				providerFactories = testutils.NewTestProtoV6ProviderFactory(client, NewCustomAkamaiPollingSubprovider(tc.pollingInterval))
+			}
 			resource.UnitTest(t, resource.TestCase{
-				ProtoV6ProviderFactories: testutils.NewTestProtoV6ProviderFactory(client, NewSubprovider()),
+				ProtoV6ProviderFactories: providerFactories,
 				Steps:                    tc.steps,
 			})
 
@@ -1473,7 +1662,7 @@ func TestClientCertificateAkamaiResource_ImportState(t *testing.T) {
 				testData.subject = "/C=US/O=Akamai Technologies, Inc./OU=Example 123456789 987654321/CN=test-certificate/"
 				testData.keyAlgorithm = "RSA"
 				mockGetClientCertificateAkamai(m, testData)
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForImport(t, m, testData.versions, testData.certificateID)
 				// Read
 				mockGetClientCertificateAkamai(m, testData)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
@@ -1497,7 +1686,7 @@ func TestClientCertificateAkamaiResource_ImportState(t *testing.T) {
 				testData.subject = "/C=US/O=Akamai Technologies, Inc./OU=Example 123456789 987654321/CN=test-certificate/"
 				testData.keyAlgorithm = "RSA"
 				mockGetClientCertificateAkamai(m, testData)
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForImport(t, m, testData.versions, testData.certificateID)
 				// Read
 				mockGetClientCertificateAkamai(m, testData)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
@@ -1518,7 +1707,7 @@ func TestClientCertificateAkamaiResource_ImportState(t *testing.T) {
 			init: func(m *mtlskeystore.Mock, testData clientCertificateData) {
 				// Import
 				mockGetClientCertificateAkamai(m, testData)
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForImport(t, m, testData.versions, testData.certificateID)
 				// Read
 				mockGetClientCertificateAkamai(m, testData)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
@@ -1546,7 +1735,7 @@ func TestClientCertificateAkamaiResource_ImportState(t *testing.T) {
 				testData.keyAlgorithm = "RSA"
 				testData.versions[0].status = "DELETE_PENDING"
 				mockGetClientCertificateAkamai(m, testData)
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForImport(t, m, testData.versions, testData.certificateID)
 				// Read
 				mockGetClientCertificateAkamai(m, testData)
 				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
@@ -1608,6 +1797,28 @@ func TestClientCertificateAkamaiResource_ImportState(t *testing.T) {
 				},
 			},
 		},
+		"error - List Client Certificate Versions failed": {
+			init: func(m *mtlskeystore.Mock, testData clientCertificateData) {
+				testData.subject = "/C=US/O=Akamai Technologies, Inc./OU=Example 123456789 987654321/CN=test-certificate/"
+				testData.keyAlgorithm = "RSA"
+				mockGetClientCertificateAkamai(m, testData)
+				m.On("ListClientCertificateVersions", testutils.MockContext, mtlskeystore.ListClientCertificateVersionsRequest{
+					CertificateID:               testData.certificateID,
+					IncludeAssociatedProperties: true,
+					IncludeAssociations:         true,
+				}).Return(nil, fmt.Errorf("unable to list client certificate versions")).Once()
+			},
+			mockData: testClientCertificateWithOptionals(),
+			steps: []resource.TestStep{
+				{
+					ImportStateId: "123456789",
+					ImportState:   true,
+					ExpectError:   regexp.MustCompile("Unable to Get Client Certificate Versions"),
+					ResourceName:  "akamai_mtlskeystore_client_certificate_akamai.test",
+					Config:        testutils.LoadFixtureString(t, "testdata/TestResClientCertificateAkamai/import_one_version.tf"),
+				},
+			},
+		},
 		"error - no group and contract in certificate subject": {
 			init: func(m *mtlskeystore.Mock, testData clientCertificateData) {
 				mockGetClientCertificateAkamai(m, testData)
@@ -1644,7 +1855,7 @@ func TestClientCertificateAkamaiResource_ImportState(t *testing.T) {
 				testData.keyAlgorithm = "RSA"
 				testData.versions[0].status = "DELETE_PENDING"
 				mockGetClientCertificateAkamai(m, testData)
-				mockListClientCertificateAkamaiVersions(t, m, testData.versions, testData.certificateID)
+				mockListClientCertificateAkamaiVersionsForImport(t, m, testData.versions, testData.certificateID)
 			},
 			mockData: testClientCertificateWithOptionals(),
 			steps: []resource.TestStep{
@@ -1751,6 +1962,33 @@ func mockGetClientCertificateAkamai(m *mtlskeystore.Mock, testData clientCertifi
 }
 
 func mockListClientCertificateAkamaiVersions(t *testing.T, m *mtlskeystore.Mock, versions []clientCertificateVersionData, certificateID int64) *mock.Call {
+	return mockListClientCertificateAkamaiVersionsWithAssociations(t, m, versions, certificateID, false)
+}
+
+func mockListClientCertificateAkamaiVersionsForImport(t *testing.T, m *mtlskeystore.Mock, versions []clientCertificateVersionData, certificateID int64) *mock.Call {
+	return mockListClientCertificateAkamaiVersionsWithRequest(t, m, versions, mtlskeystore.ListClientCertificateVersionsRequest{
+		CertificateID:               certificateID,
+		IncludeAssociatedProperties: true,
+		IncludeAssociations:         true,
+	})
+}
+
+func mockListClientCertificateAkamaiVersionsForDelete(t *testing.T, m *mtlskeystore.Mock, versions []clientCertificateVersionData, certificateID int64) *mock.Call {
+	return mockListClientCertificateAkamaiVersionsWithRequest(t, m, versions, mtlskeystore.ListClientCertificateVersionsRequest{
+		CertificateID:               certificateID,
+		IncludeAssociatedProperties: true,
+		IncludeAssociations:         true,
+	})
+}
+
+func mockListClientCertificateAkamaiVersionsWithAssociations(t *testing.T, m *mtlskeystore.Mock, versions []clientCertificateVersionData, certificateID int64, withAssociations bool) *mock.Call {
+	return mockListClientCertificateAkamaiVersionsWithRequest(t, m, versions, mtlskeystore.ListClientCertificateVersionsRequest{
+		CertificateID:       certificateID,
+		IncludeAssociations: withAssociations,
+	})
+}
+
+func mockListClientCertificateAkamaiVersionsWithRequest(t *testing.T, m *mtlskeystore.Mock, versions []clientCertificateVersionData, request mtlskeystore.ListClientCertificateVersionsRequest) *mock.Call {
 	responseVersions := make([]mtlskeystore.ClientCertificateVersion, 0, len(versions))
 
 	for _, version := range versions {
@@ -1791,10 +2029,6 @@ func mockListClientCertificateAkamaiVersions(t *testing.T, m *mtlskeystore.Mock,
 		}
 
 		responseVersions = append(responseVersions, certificateVersions)
-	}
-
-	request := mtlskeystore.ListClientCertificateVersionsRequest{
-		CertificateID: certificateID,
 	}
 
 	return m.On("ListClientCertificateVersions", testutils.MockContext, request).Return(&mtlskeystore.ListClientCertificateVersionsResponse{

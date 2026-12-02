@@ -443,7 +443,7 @@ func (r *urlProtectionPolicyResource) Create(ctx context.Context, req resource.C
 
 	configID := plan.ConfigID.ValueInt64()
 
-	version, err := getModifiableConfigVersion(ctx, configID, urlProtectionPolicyResourceName, r.Client.GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, urlProtectionPolicyResourceName, r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to read latest config version from API", err.Error())
 		return
@@ -533,7 +533,7 @@ func (r *urlProtectionPolicyResource) Read(ctx context.Context, req resource.Rea
 	configID := state.ConfigID.ValueInt64()
 	urlProtectionID := state.URLProtectionID.ValueInt64()
 
-	version, err := getLatestConfigVersion(ctx, configID, r.Client.GetAPPSEC())
+	version, err := getLatestConfigVersion(ctx, configID, r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("invalid config version", err.Error())
 		return
@@ -628,7 +628,7 @@ func (r *urlProtectionPolicyResource) Update(ctx context.Context, req resource.U
 	configID := plan.ConfigID.ValueInt64()
 	urlProtectionID := state.URLProtectionID.ValueInt64()
 
-	version, err := getModifiableConfigVersion(ctx, configID, urlProtectionPolicyResourceName, r.Client.GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, urlProtectionPolicyResourceName, r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to read latest config version from API", err.Error())
 		return
@@ -718,7 +718,7 @@ func (r *urlProtectionPolicyResource) Delete(ctx context.Context, req resource.D
 	configID := state.ConfigID.ValueInt64()
 	urlProtectionID := state.URLProtectionID.ValueInt64()
 
-	version, err := getModifiableConfigVersion(ctx, configID, urlProtectionPolicyResourceName, r.Client.GetAPPSEC())
+	version, err := getModifiableConfigVersion(ctx, configID, urlProtectionPolicyResourceName, r.Client.GetAPPSEC(), r.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to read latest config version from API", err.Error())
 		return

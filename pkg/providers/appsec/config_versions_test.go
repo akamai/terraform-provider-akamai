@@ -17,17 +17,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// clearCache clears all cache entries for testing
-func clearCache() {
-	// Disable and re-enable cache to clear all entries
-	cache.Enable(false)
-	cache.Enable(true)
+func newTestCache(t *testing.T) *cache.Cache {
+	t.Helper()
+	c := cache.New()
+	c.Enable(true)
+	return c
 }
 
 func TestGetLatestConfigVersion_CacheHit(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	// Setup
 	client := edgegrid.NewTestClient()
@@ -39,7 +38,7 @@ func TestGetLatestConfigVersion_CacheHit(t *testing.T) {
 		LatestVersion: expectedVersion,
 	}
 	cacheKey := latestVersionCacheKey(configID)
-	err := cache.Set(cache.BucketName(SubproviderName), cacheKey, configuration)
+	err := testCache.Set(cache.BucketName(SubproviderName), cacheKey, configuration)
 	require.NoError(t, err)
 
 	// No API calls should be made since we hit cache
@@ -48,7 +47,7 @@ func TestGetLatestConfigVersion_CacheHit(t *testing.T) {
 	ctx := context.Background()
 
 	// Call the function under test
-	result, err := getLatestConfigVersion(ctx, configID, client.APPSEC)
+	result, err := getLatestConfigVersion(ctx, configID, client.APPSEC, testCache)
 
 	// Assertions
 	assert.NoError(t, err)
@@ -59,9 +58,8 @@ func TestGetLatestConfigVersion_CacheHit(t *testing.T) {
 }
 
 func TestGetLatestConfigVersion_CacheMiss_APISuccess(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	// Setup
 	client := edgegrid.NewTestClient()
@@ -81,7 +79,7 @@ func TestGetLatestConfigVersion_CacheMiss_APISuccess(t *testing.T) {
 	ctx := context.Background()
 
 	// Call the function under test
-	result, err := getLatestConfigVersion(ctx, configID, client.APPSEC)
+	result, err := getLatestConfigVersion(ctx, configID, client.APPSEC, testCache)
 
 	// Assertions
 	assert.NoError(t, err)
@@ -90,7 +88,7 @@ func TestGetLatestConfigVersion_CacheMiss_APISuccess(t *testing.T) {
 	// Verify value was cached
 	cachedConfig := &appsec.GetConfigurationResponse{}
 	cacheKey := latestVersionCacheKey(configID)
-	err = cache.Get(cache.BucketName(SubproviderName), cacheKey, cachedConfig)
+	err = testCache.Get(cache.BucketName(SubproviderName), cacheKey, cachedConfig)
 	assert.NoError(t, err)
 	assert.Equal(t, configID, cachedConfig.ID)
 	assert.Equal(t, expectedVersion, cachedConfig.LatestVersion)
@@ -100,9 +98,8 @@ func TestGetLatestConfigVersion_CacheMiss_APISuccess(t *testing.T) {
 }
 
 func TestGetLatestConfigVersion_APIError(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	// Setup
 	client := edgegrid.NewTestClient()
@@ -117,7 +114,7 @@ func TestGetLatestConfigVersion_APIError(t *testing.T) {
 	ctx := context.Background()
 
 	// Call the function under test
-	result, err := getLatestConfigVersion(ctx, configID, client.APPSEC)
+	result, err := getLatestConfigVersion(ctx, configID, client.APPSEC, testCache)
 
 	// Assertions
 	assert.Error(t, err)
@@ -129,9 +126,8 @@ func TestGetLatestConfigVersion_APIError(t *testing.T) {
 }
 
 func TestGetLatestConfigVersion_CacheDisabled(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	// Setup
 	client := edgegrid.NewTestClient()
@@ -139,7 +135,7 @@ func TestGetLatestConfigVersion_CacheDisabled(t *testing.T) {
 	expectedVersion := int64(5)
 
 	// Disable cache to test fallback behavior
-	cache.Enable(false)
+	testCache.Enable(false)
 
 	// Setup API mock
 	getConfigResponse := appsec.GetConfigurationResponse{
@@ -154,7 +150,7 @@ func TestGetLatestConfigVersion_CacheDisabled(t *testing.T) {
 	ctx := context.Background()
 
 	// Call the function under test
-	result, err := getLatestConfigVersion(ctx, configID, client.APPSEC)
+	result, err := getLatestConfigVersion(ctx, configID, client.APPSEC, testCache)
 
 	// Assertions
 	assert.NoError(t, err)
@@ -165,9 +161,8 @@ func TestGetLatestConfigVersion_CacheDisabled(t *testing.T) {
 }
 
 func TestGetLatestConfigVersion_DoubleCallCachingBehavior(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	// This test verifies that subsequent calls use the cache
 	client := edgegrid.NewTestClient()
@@ -187,12 +182,12 @@ func TestGetLatestConfigVersion_DoubleCallCachingBehavior(t *testing.T) {
 	ctx := context.Background()
 
 	// First call should hit API and cache the result
-	result1, err1 := getLatestConfigVersion(ctx, configID, client.APPSEC)
+	result1, err1 := getLatestConfigVersion(ctx, configID, client.APPSEC, testCache)
 	assert.NoError(t, err1)
 	assert.Equal(t, expectedVersion, result1)
 
 	// Second call should hit cache (no additional API call)
-	result2, err2 := getLatestConfigVersion(ctx, configID, client.APPSEC)
+	result2, err2 := getLatestConfigVersion(ctx, configID, client.APPSEC, testCache)
 	assert.NoError(t, err2)
 	assert.Equal(t, expectedVersion, result2)
 
@@ -201,9 +196,8 @@ func TestGetLatestConfigVersion_DoubleCallCachingBehavior(t *testing.T) {
 }
 
 func TestGetLatestConfigVersion_ConcurrentCalls(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	// This test verifies that the mutex prevents race conditions
 	client := edgegrid.NewTestClient()
@@ -228,7 +222,7 @@ func TestGetLatestConfigVersion_ConcurrentCalls(t *testing.T) {
 
 	for i := 0; i < 3; i++ {
 		go func() {
-			result, err := getLatestConfigVersion(ctx, configID, client.APPSEC)
+			result, err := getLatestConfigVersion(ctx, configID, client.APPSEC, testCache)
 			results <- result
 			errs <- err
 		}()
@@ -248,9 +242,8 @@ func TestGetLatestConfigVersion_ConcurrentCalls(t *testing.T) {
 }
 
 func TestGetLatestConfigVersion_InvalidConfigID(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	// Test with an invalid config ID
 	client := edgegrid.NewTestClient()
@@ -265,7 +258,7 @@ func TestGetLatestConfigVersion_InvalidConfigID(t *testing.T) {
 	ctx := context.Background()
 
 	// Call the function under test
-	result, err := getLatestConfigVersion(ctx, configID, client.APPSEC)
+	result, err := getLatestConfigVersion(ctx, configID, client.APPSEC, testCache)
 
 	// Assertions
 	assert.Error(t, err)
@@ -277,8 +270,8 @@ func TestGetLatestConfigVersion_InvalidConfigID(t *testing.T) {
 }
 
 func TestGetActiveConfigVersions_SharedCacheSingleAPICall(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	client := edgegrid.NewTestClient()
 	configID := int64(40002)
@@ -291,8 +284,8 @@ func TestGetActiveConfigVersions_SharedCacheSingleAPICall(t *testing.T) {
 		appsec.GetConfigurationRequest{ConfigID: configID}).Return(&response, nil).Once()
 
 	ctx := context.Background()
-	_, _ = getLatestConfigVersion(ctx, configID, client.APPSEC)
-	staging, production, err := getActiveConfigVersions(ctx, configID, client.APPSEC)
+	_, _ = getLatestConfigVersion(ctx, configID, client.APPSEC, testCache)
+	staging, production, err := getActiveConfigVersions(ctx, configID, client.APPSEC, testCache)
 
 	assert.NoError(t, err)
 	assert.Equal(t, int64(3), staging)
@@ -301,8 +294,8 @@ func TestGetActiveConfigVersions_SharedCacheSingleAPICall(t *testing.T) {
 }
 
 func TestGetActiveConfigVersions_CacheMiss_APISuccess(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	client := edgegrid.NewTestClient()
 	configID := int64(40003)
@@ -313,7 +306,7 @@ func TestGetActiveConfigVersions_CacheMiss_APISuccess(t *testing.T) {
 		appsec.GetConfigurationRequest{ConfigID: configID}).Return(&response, nil).Once()
 
 	ctx := context.Background()
-	staging, production, err := getActiveConfigVersions(ctx, configID, client.APPSEC)
+	staging, production, err := getActiveConfigVersions(ctx, configID, client.APPSEC, testCache)
 
 	assert.NoError(t, err)
 	assert.Equal(t, int64(5), staging)
@@ -322,20 +315,20 @@ func TestGetActiveConfigVersions_CacheMiss_APISuccess(t *testing.T) {
 }
 
 func TestGetActiveConfigVersions_CacheHit_NoAPICall(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(40004)
 	cacheKey := latestVersionCacheKey(configID)
 	configuration := &appsec.GetConfigurationResponse{
 		ID: configID, LatestVersion: 7, StagingVersion: 5, ProductionVersion: 4,
 	}
-	require.NoError(t, cache.Set(cache.BucketName(SubproviderName), cacheKey, configuration))
+	require.NoError(t, testCache.Set(cache.BucketName(SubproviderName), cacheKey, configuration))
 
 	client := edgegrid.NewTestClient()
 
 	ctx := context.Background()
-	staging, production, err := getActiveConfigVersions(ctx, configID, client.APPSEC)
+	staging, production, err := getActiveConfigVersions(ctx, configID, client.APPSEC, testCache)
 
 	assert.NoError(t, err)
 	assert.Equal(t, int64(5), staging)
@@ -344,8 +337,8 @@ func TestGetActiveConfigVersions_CacheHit_NoAPICall(t *testing.T) {
 }
 
 func TestGetActiveConfigVersions_APIError(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	client := edgegrid.NewTestClient()
 	configID := int64(40005)
@@ -354,7 +347,7 @@ func TestGetActiveConfigVersions_APIError(t *testing.T) {
 		Return(nil, errors.New("API error")).Once()
 
 	ctx := context.Background()
-	staging, production, err := getActiveConfigVersions(ctx, configID, client.APPSEC)
+	staging, production, err := getActiveConfigVersions(ctx, configID, client.APPSEC, testCache)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "API error")
@@ -364,8 +357,8 @@ func TestGetActiveConfigVersions_APIError(t *testing.T) {
 }
 
 func TestInvalidateConfigCache_ClearsKeysAndTriggersFetch(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(40007)
 	ctx := context.Background()
@@ -376,15 +369,15 @@ func TestInvalidateConfigCache_ClearsKeysAndTriggersFetch(t *testing.T) {
 	configuration := &appsec.GetConfigurationResponse{
 		ID: configID, LatestVersion: 5, StagingVersion: 3, ProductionVersion: 2,
 	}
-	require.NoError(t, cache.Set(cache.BucketName(SubproviderName), latestKey, configuration))
-	require.NoError(t, cache.Set(cache.BucketName(SubproviderName), modifiableKey, configuration))
+	require.NoError(t, testCache.Set(cache.BucketName(SubproviderName), latestKey, configuration))
+	require.NoError(t, testCache.Set(cache.BucketName(SubproviderName), modifiableKey, configuration))
 
 	// Invalidate
-	invalidateConfigCache(configID)
+	invalidateConfigCache(configID, testCache)
 
 	// Both keys must be gone
-	require.ErrorIs(t, cache.Get(cache.BucketName(SubproviderName), latestKey, &appsec.GetConfigurationResponse{}), cache.ErrEntryNotFound)
-	require.ErrorIs(t, cache.Get(cache.BucketName(SubproviderName), modifiableKey, &appsec.GetConfigurationResponse{}), cache.ErrEntryNotFound)
+	require.ErrorIs(t, testCache.Get(cache.BucketName(SubproviderName), latestKey, &appsec.GetConfigurationResponse{}), cache.ErrEntryNotFound)
+	require.ErrorIs(t, testCache.Get(cache.BucketName(SubproviderName), modifiableKey, &appsec.GetConfigurationResponse{}), cache.ErrEntryNotFound)
 
 	// A subsequent getActiveConfigVersions call must re-hit the API
 	client := edgegrid.NewTestClient()
@@ -394,26 +387,26 @@ func TestInvalidateConfigCache_ClearsKeysAndTriggersFetch(t *testing.T) {
 	client.APPSEC.On("GetConfiguration", mock.Anything,
 		appsec.GetConfigurationRequest{ConfigID: configID}).Return(&freshResponse, nil).Once()
 
-	staging, production, err := getActiveConfigVersions(ctx, configID, client.APPSEC)
+	staging, production, err := getActiveConfigVersions(ctx, configID, client.APPSEC, testCache)
 	assert.NoError(t, err)
 	assert.Equal(t, int64(4), staging)
 	assert.Equal(t, int64(3), production)
 	client.APPSEC.AssertExpectations(t)
 }
 
-func TestInvalidateConfigCache_EmptyCacheNoError(_ *testing.T) {
-	clearCache()
-	defer clearCache()
+func TestInvalidateConfigCache_EmptyCacheNoError(t *testing.T) {
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	// Invalidating when nothing is cached must not panic or error
-	invalidateConfigCache(40008)
+	invalidateConfigCache(40008, testCache)
 }
 
 func TestGetActiveConfigVersions_CacheDisabled_FallsBackToAPI(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
-	cache.Enable(false)
+	testCache.Enable(false)
 
 	client := edgegrid.NewTestClient()
 	configID := int64(40006)
@@ -424,7 +417,7 @@ func TestGetActiveConfigVersions_CacheDisabled_FallsBackToAPI(t *testing.T) {
 		appsec.GetConfigurationRequest{ConfigID: configID}).Return(&response, nil).Once()
 
 	ctx := context.Background()
-	staging, production, err := getActiveConfigVersions(ctx, configID, client.APPSEC)
+	staging, production, err := getActiveConfigVersions(ctx, configID, client.APPSEC, testCache)
 
 	assert.NoError(t, err)
 	assert.Equal(t, int64(5), staging)
@@ -435,8 +428,8 @@ func TestGetActiveConfigVersions_CacheDisabled_FallsBackToAPI(t *testing.T) {
 // Tests for getModifiableConfigVersion function
 
 func TestGetModifiableConfigVersion_CloneUpdatesSharedCache(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(29999)
 	latestVersion := int64(5)
@@ -465,17 +458,17 @@ func TestGetModifiableConfigVersion_CloneUpdatesSharedCache(t *testing.T) {
 	).Return(&cloneResponse, nil).Once()
 
 	ctx := context.Background()
-	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC)
+	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC, testCache)
 	require.NoError(t, err)
 	assert.Equal(t, newClonedVersion, result)
 
 	// getLatestConfigVersion must return the cloned version without an extra API call
-	latest, err := getLatestConfigVersion(ctx, configID, client.APPSEC)
+	latest, err := getLatestConfigVersion(ctx, configID, client.APPSEC, testCache)
 	assert.NoError(t, err)
 	assert.Equal(t, newClonedVersion, latest)
 
 	// getActiveConfigVersions must also reuse the shared cache — staging/production unchanged by the clone
-	staging, production, err := getActiveConfigVersions(ctx, configID, client.APPSEC)
+	staging, production, err := getActiveConfigVersions(ctx, configID, client.APPSEC, testCache)
 	assert.NoError(t, err)
 	assert.Equal(t, productionVersion, production)
 	assert.Equal(t, stagingVersion, staging)
@@ -485,9 +478,8 @@ func TestGetModifiableConfigVersion_CloneUpdatesSharedCache(t *testing.T) {
 }
 
 func TestGetModifiableConfigVersion_CacheHit(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(22345)
 	expectedVersion := int64(3)
@@ -500,7 +492,7 @@ func TestGetModifiableConfigVersion_CacheHit(t *testing.T) {
 		LatestVersion: expectedVersion,
 	}
 
-	err := cache.Set(cache.BucketName(SubproviderName), cacheKey, configuration)
+	err := testCache.Set(cache.BucketName(SubproviderName), cacheKey, configuration)
 	require.NoError(t, err)
 
 	// No client mocks needed since we should hit cache
@@ -509,7 +501,7 @@ func TestGetModifiableConfigVersion_CacheHit(t *testing.T) {
 	ctx := context.Background()
 
 	// Call the function under test
-	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC)
+	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC, testCache)
 
 	// Assertions
 	assert.NoError(t, err)
@@ -520,9 +512,8 @@ func TestGetModifiableConfigVersion_CacheHit(t *testing.T) {
 }
 
 func TestGetModifiableConfigVersion_LatestVersionIsModifiable(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(23345)
 	latestVersion := int64(5)
@@ -572,7 +563,7 @@ func TestGetModifiableConfigVersion_LatestVersionIsModifiable(t *testing.T) {
 	ctx := context.Background()
 
 	// Call the function under test
-	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC)
+	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC, testCache)
 
 	// Assertions
 	assert.NoError(t, err)
@@ -582,9 +573,8 @@ func TestGetModifiableConfigVersion_LatestVersionIsModifiable(t *testing.T) {
 }
 
 func TestGetModifiableConfigVersion_LatestVersionActiveInStaging(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(24345)
 	latestVersion := int64(5)
@@ -626,7 +616,7 @@ func TestGetModifiableConfigVersion_LatestVersionActiveInStaging(t *testing.T) {
 	ctx := context.Background()
 
 	// Call the function under test
-	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC)
+	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC, testCache)
 
 	// Assertions
 	assert.NoError(t, err)
@@ -636,9 +626,8 @@ func TestGetModifiableConfigVersion_LatestVersionActiveInStaging(t *testing.T) {
 }
 
 func TestGetModifiableConfigVersion_LatestVersionActiveInProduction(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(25345)
 	latestVersion := int64(5)
@@ -680,7 +669,7 @@ func TestGetModifiableConfigVersion_LatestVersionActiveInProduction(t *testing.T
 	ctx := context.Background()
 
 	// Call the function under test
-	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC)
+	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC, testCache)
 
 	// Assertions
 	assert.NoError(t, err)
@@ -690,9 +679,8 @@ func TestGetModifiableConfigVersion_LatestVersionActiveInProduction(t *testing.T
 }
 
 func TestGetModifiableConfigVersion_LatestVersionWasPreviouslyActive(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(26345)
 	latestVersion := int64(5)
@@ -758,7 +746,7 @@ func TestGetModifiableConfigVersion_LatestVersionWasPreviouslyActive(t *testing.
 	ctx := context.Background()
 
 	// Call the function under test
-	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC)
+	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC, testCache)
 
 	// Assertions
 	assert.NoError(t, err)
@@ -768,9 +756,8 @@ func TestGetModifiableConfigVersion_LatestVersionWasPreviouslyActive(t *testing.
 }
 
 func TestGetModifiableConfigVersion_GetConfigurationError(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(27345)
 	resource := "test_resource"
@@ -788,7 +775,7 @@ func TestGetModifiableConfigVersion_GetConfigurationError(t *testing.T) {
 	ctx := context.Background()
 
 	// Call the function under test
-	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC)
+	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC, testCache)
 
 	// Assertions
 	assert.Error(t, err)
@@ -799,9 +786,8 @@ func TestGetModifiableConfigVersion_GetConfigurationError(t *testing.T) {
 }
 
 func TestGetModifiableConfigVersion_CloneError(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(28345)
 	latestVersion := int64(5)
@@ -838,7 +824,7 @@ func TestGetModifiableConfigVersion_CloneError(t *testing.T) {
 	ctx := context.Background()
 
 	// Call the function under test
-	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC)
+	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC, testCache)
 
 	// Assertions
 	assert.Error(t, err)
@@ -849,9 +835,8 @@ func TestGetModifiableConfigVersion_CloneError(t *testing.T) {
 }
 
 func TestGetModifiableConfigVersion_ConcurrentAccess(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(29345)
 	latestVersion := int64(5)
@@ -906,7 +891,7 @@ func TestGetModifiableConfigVersion_ConcurrentAccess(t *testing.T) {
 
 	for i := 0; i < 3; i++ {
 		go func() {
-			result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC)
+			result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC, testCache)
 			results <- result
 			errs <- err
 		}()
@@ -924,9 +909,8 @@ func TestGetModifiableConfigVersion_ConcurrentAccess(t *testing.T) {
 }
 
 func TestGetModifiableConfigVersion_GetConfigurationVersionError(t *testing.T) {
-	// Clear cache before test
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(30345)
 	latestVersion := int64(5)
@@ -961,7 +945,7 @@ func TestGetModifiableConfigVersion_GetConfigurationVersionError(t *testing.T) {
 	ctx := context.Background()
 
 	// Call the function under test
-	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC)
+	result, err := getModifiableConfigVersion(ctx, configID, resource, client.APPSEC, testCache)
 
 	// Assertions - should still succeed and return latest version
 	// because checkIfVersionWasPreviouslyActive returns false on error
@@ -975,8 +959,8 @@ func TestGetModifiableConfigVersion_GetConfigurationVersionError(t *testing.T) {
 // deletes both the modifiable and latest version keys, so stale diverged state cannot
 // persist after an activation or deactivation completes.
 func TestCacheKeyDivergence_InvalidationClearsBothKeys(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(99001)
 	staleModifiable := int64(5)
@@ -985,17 +969,17 @@ func TestCacheKeyDivergence_InvalidationClearsBothKeys(t *testing.T) {
 	// Seed both keys with stale, diverged values.
 	staleModifiableConfig := &appsec.GetConfigurationResponse{ID: configID, LatestVersion: staleModifiable}
 	staleLatestConfig := &appsec.GetConfigurationResponse{ID: configID, LatestVersion: staleLatest}
-	require.NoError(t, cache.Set(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), staleModifiableConfig))
-	require.NoError(t, cache.Set(cache.BucketName(SubproviderName), latestVersionCacheKey(configID), staleLatestConfig))
+	require.NoError(t, testCache.Set(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), staleModifiableConfig))
+	require.NoError(t, testCache.Set(cache.BucketName(SubproviderName), latestVersionCacheKey(configID), staleLatestConfig))
 
 	// Simulate activation completing.
-	invalidateConfigCache(configID)
+	invalidateConfigCache(configID, testCache)
 
 	// Both keys must now be absent — fresh fetches are required.
 	out := &appsec.GetConfigurationResponse{}
-	assert.ErrorIs(t, cache.Get(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), out),
+	assert.ErrorIs(t, testCache.Get(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), out),
 		cache.ErrEntryNotFound, "modifiable key should be invalidated")
-	assert.ErrorIs(t, cache.Get(cache.BucketName(SubproviderName), latestVersionCacheKey(configID), out),
+	assert.ErrorIs(t, testCache.Get(cache.BucketName(SubproviderName), latestVersionCacheKey(configID), out),
 		cache.ErrEntryNotFound, "latest key should be invalidated")
 }
 
@@ -1003,8 +987,8 @@ func TestCacheKeyDivergence_InvalidationClearsBothKeys(t *testing.T) {
 // getActiveConfigVersions populates latestVersionCacheKey first, a subsequent
 // getLatestConfigVersion call reuses the cache without an extra API call.
 func TestGetActiveConfigVersions_SharedCacheReverseDirection(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	client := edgegrid.NewTestClient()
 	configID := int64(99002)
@@ -1017,10 +1001,10 @@ func TestGetActiveConfigVersions_SharedCacheReverseDirection(t *testing.T) {
 		appsec.GetConfigurationRequest{ConfigID: configID}).Return(&response, nil).Once()
 
 	ctx := context.Background()
-	_, _, err := getActiveConfigVersions(ctx, configID, client.APPSEC)
+	_, _, err := getActiveConfigVersions(ctx, configID, client.APPSEC, testCache)
 	require.NoError(t, err)
 
-	latest, err := getLatestConfigVersion(ctx, configID, client.APPSEC)
+	latest, err := getLatestConfigVersion(ctx, configID, client.APPSEC, testCache)
 	assert.NoError(t, err)
 	assert.Equal(t, int64(8), latest)
 	client.APPSEC.AssertExpectations(t)
@@ -1030,8 +1014,8 @@ func TestGetActiveConfigVersions_SharedCacheReverseDirection(t *testing.T) {
 // (e.g. following an activation), both functions re-fetch from the API instead of
 // returning the stale cached value.
 func TestInvalidateCacheForcesFreshFetch(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	configID := int64(99003)
 	cachedVersion := int64(5)
@@ -1042,13 +1026,13 @@ func TestInvalidateCacheForcesFreshFetch(t *testing.T) {
 		ID:            configID,
 		LatestVersion: cachedVersion,
 	}
-	err := cache.Set(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), staleConfig)
+	err := testCache.Set(cache.BucketName(SubproviderName), modifiableVersionCacheKey(configID), staleConfig)
 	require.NoError(t, err)
-	err = cache.Set(cache.BucketName(SubproviderName), latestVersionCacheKey(configID), staleConfig)
+	err = testCache.Set(cache.BucketName(SubproviderName), latestVersionCacheKey(configID), staleConfig)
 	require.NoError(t, err)
 
 	// Simulate an activation completing — this is what performActivation calls.
-	invalidateConfigCache(configID)
+	invalidateConfigCache(configID, testCache)
 
 	// Both functions should now miss the cache and re-fetch from the API.
 	client := edgegrid.NewTestClient()
@@ -1073,15 +1057,15 @@ func TestInvalidateCacheForcesFreshFetch(t *testing.T) {
 
 	ctx := context.Background()
 
-	modifiable, err := getModifiableConfigVersion(ctx, configID, "test", client.APPSEC)
+	modifiable, err := getModifiableConfigVersion(ctx, configID, "test", client.APPSEC, testCache)
 	require.NoError(t, err)
 	assert.Equal(t, freshVersion, modifiable, "getModifiableConfigVersion should return fresh version after invalidation")
 
 	// Invalidate again to force getLatestConfigVersion to also re-fetch
 	// (getModifiableConfigVersion re-populated the cache with freshVersion).
-	invalidateConfigCache(configID)
+	invalidateConfigCache(configID, testCache)
 
-	latest, err := getLatestConfigVersion(ctx, configID, client.APPSEC)
+	latest, err := getLatestConfigVersion(ctx, configID, client.APPSEC, testCache)
 	require.NoError(t, err)
 	assert.Equal(t, freshVersion, latest, "getLatestConfigVersion should return fresh version after invalidation")
 

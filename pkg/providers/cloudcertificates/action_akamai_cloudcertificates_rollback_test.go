@@ -284,7 +284,7 @@ func TestRollbackActionInvoke(t *testing.T) {
 			}
 
 			testutils.AssertActionDiagnostics(t, resp.Diagnostics, tc.expectedErrors, tc.expectedWarnings)
-			testutils.AssertActionProgress(t, tc.expectedProgress, progress)
+			assert.Equal(t, tc.expectedProgress, progress)
 			client.CloudCertificates.AssertExpectations(t)
 		})
 	}

@@ -240,9 +240,9 @@ func TestResourceClientList(t *testing.T) {
 		}
 
 		userUsernameItems = []clientlists.ListItemPayload{
+			{Value: "user2", ExpirationDate: "2026-12-26T01:00:00+00:00", Tags: []string{}},
 			{Value: "user3", Description: "Item 3 Desc", Tags: []string{"item3Tag2", "item3Tag1"}},
 			{Value: "user1", Description: "Item 1 Desc", Tags: []string{"item1Tag2", "item1Tag1"}},
-			{Value: "user2", ExpirationDate: "2026-12-26T01:00:00+00:00", Tags: []string{}},
 		}
 
 		userUserIDItems = []clientlists.ListItemPayload{item3WithUserID, item2WithUserID, item1WithUserID}
@@ -513,6 +513,70 @@ func TestResourceClientList(t *testing.T) {
 						ItemsCount: len(asnItems),
 						Items:      asnItems,
 					}),
+				},
+			},
+		},
+		"Create a client list with item expiration_date in UTC designator format, API returns zero UTC offset format - no diff": {
+			init: func(client *clientlists.Mock) {
+				clientList := expectCreateList(client, clientlists.CreateClientListRequest{
+					Name:       "List Name",
+					Notes:      "List Notes",
+					Tags:       []string{"a", "b"},
+					Type:       clientlists.IP,
+					ContractID: "12_ABC",
+					GroupID:    12,
+					Items: []clientlists.ListItemPayload{
+						{Value: "2.2.2.2", Description: "Item 2 Desc", Tags: []string{"blue", "red"}, ExpirationDate: "2028-09-06T15:58:39.225Z"},
+					},
+				})
+				expectReadList(client, clientList.ListContent, []clientlists.ListItemContent{
+					{Value: "2.2.2.2", Description: "Item 2 Desc", Tags: []string{"blue", "red"}, ExpirationDate: "2028-09-06T15:58:39.225+00:00"},
+				}, 3)
+				expectDeleteList(client, clientList.ListContent)
+			},
+			steps: []resource.TestStep{
+				{
+					Config: loadFixtureString("testData/TestResClientList/list_items_expiration_date_utc_designator.tf"),
+					Check: resource.TestCheckTypeSetElemNestedAttrs("akamai_clientlist_list.test_list", "items.*", map[string]string{
+						"value":           "2.2.2.2",
+						"expiration_date": "2028-09-06T15:58:39.225+00:00",
+					}),
+				},
+				{
+					Config:   loadFixtureString("testData/TestResClientList/list_items_expiration_date_utc_designator.tf"),
+					PlanOnly: true,
+				},
+			},
+		},
+		"Create a client list with item expiration_date in zero UTC offset format - no diff": {
+			init: func(client *clientlists.Mock) {
+				clientList := expectCreateList(client, clientlists.CreateClientListRequest{
+					Name:       "List Name",
+					Notes:      "List Notes",
+					Tags:       []string{"a", "b"},
+					Type:       clientlists.IP,
+					ContractID: "12_ABC",
+					GroupID:    12,
+					Items: []clientlists.ListItemPayload{
+						{Value: "2.2.2.2", Description: "Item 2 Desc", Tags: []string{"blue", "red"}, ExpirationDate: "2028-09-06T15:58:39.225+00:00"},
+					},
+				})
+				expectReadList(client, clientList.ListContent, []clientlists.ListItemContent{
+					{Value: "2.2.2.2", Description: "Item 2 Desc", Tags: []string{"blue", "red"}, ExpirationDate: "2028-09-06T15:58:39.225+00:00"},
+				}, 3)
+				expectDeleteList(client, clientList.ListContent)
+			},
+			steps: []resource.TestStep{
+				{
+					Config: loadFixtureString("testData/TestResClientList/list_items_expiration_date_utc_offset.tf"),
+					Check: resource.TestCheckTypeSetElemNestedAttrs("akamai_clientlist_list.test_list", "items.*", map[string]string{
+						"value":           "2.2.2.2",
+						"expiration_date": "2028-09-06T15:58:39.225+00:00",
+					}),
+				},
+				{
+					Config:   loadFixtureString("testData/TestResClientList/list_items_expiration_date_utc_offset.tf"),
+					PlanOnly: true,
 				},
 			},
 		},
@@ -860,7 +924,7 @@ func TestResourceClientList(t *testing.T) {
 				})
 				expectReadList(client, clientList.ListContent, mapItemsPayloadToContent(itemsWithUserIDValues), 2)
 				expectReadItems(client, clientList.ListContent, []clientlists.ListItemContent{}, 2)
-				expectTranslateUsernames(client, []string{"user3", "user1", "user2"},
+				expectTranslateUsernames(client, []string{"user2", "user3", "user1"},
 					map[string]string{
 						"user1": "3a453537-faa8-4525-b5db-022447bbbf2a",
 						"user2": "07e29045-7739-4bd9-8cfb-9f118e000337",
@@ -1331,6 +1395,22 @@ func TestResourceClientList(t *testing.T) {
 				},
 			},
 		},
+		"Create list item with invalid 'expiration_date' format fails": {
+			steps: []resource.TestStep{
+				{
+					Config:      loadFixtureString("testData/TestResClientList/list_items_invalid_expiration_date.tf"),
+					ExpectError: regexp.MustCompile(regexp.QuoteMeta(`invalid item: field 'expiration_date' must be in ISO 8601 date-time format (e.g., '2028-09-06T15:58:39.225Z' or '2028-09-06T15:58:39.225+00:00'); got '2028-09-06'`)),
+				},
+			},
+		},
+		"Create list item with sub-millisecond 'expiration_date' precision fails": {
+			steps: []resource.TestStep{
+				{
+					Config:      loadFixtureString("testData/TestResClientList/list_items_sub_millisecond_expiration_date.tf"),
+					ExpectError: regexp.MustCompile(regexp.QuoteMeta(`invalid item: field 'expiration_date' must not be more precise than milliseconds (e.g., '2028-09-06T15:58:39.225Z'); got '2028-09-06T15:58:39.225001Z'`)),
+				},
+			},
+		},
 	}
 
 	runClientListSDKTestCases(t, tests)
@@ -1344,7 +1424,7 @@ func TestIsVersionUpdateRequired(t *testing.T) {
 		assert.NoError(t, err)
 		assert.False(t, required)
 
-		oldSet := schema.NewSet(valueItemHashFn, []interface{}{})
+		oldSet := schema.NewSet(valueItemHashFn, []any{})
 		required, err = isVersionUpdateRequired(oldSet, nil, false)
 		assert.NoError(t, err)
 		assert.True(t, required)
@@ -1356,20 +1436,20 @@ func TestIsVersionUpdateRequired(t *testing.T) {
 
 	t.Run("value items - no changes", func(t *testing.T) {
 		t.Parallel()
-		oldSet := schema.NewSet(valueItemHashFn, []interface{}{
-			map[string]interface{}{
+		oldSet := schema.NewSet(valueItemHashFn, []any{
+			map[string]any{
 				"value":           "1.2.3.4",
 				"expiration_date": "2026-12-31",
 				"description":     "Test IP",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{"tag1"}),
+				"tags":            schema.NewSet(schema.HashString, []any{"tag1"}),
 			},
 		})
-		newSet := schema.NewSet(valueItemHashFn, []interface{}{
-			map[string]interface{}{
+		newSet := schema.NewSet(valueItemHashFn, []any{
+			map[string]any{
 				"value":           "1.2.3.4",
 				"expiration_date": "2026-12-31",
 				"description":     "Test IP",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{"tag1"}),
+				"tags":            schema.NewSet(schema.HashString, []any{"tag1"}),
 			},
 		})
 
@@ -1380,20 +1460,20 @@ func TestIsVersionUpdateRequired(t *testing.T) {
 
 	t.Run("value items - expiration_date changed", func(t *testing.T) {
 		t.Parallel()
-		oldSet := schema.NewSet(valueItemHashFn, []interface{}{
-			map[string]interface{}{
+		oldSet := schema.NewSet(valueItemHashFn, []any{
+			map[string]any{
 				"value":           "1.2.3.4",
 				"expiration_date": "2026-12-31",
 				"description":     "Test IP",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{"tag1"}),
+				"tags":            schema.NewSet(schema.HashString, []any{"tag1"}),
 			},
 		})
-		newSet := schema.NewSet(valueItemHashFn, []interface{}{
-			map[string]interface{}{
+		newSet := schema.NewSet(valueItemHashFn, []any{
+			map[string]any{
 				"value":           "1.2.3.4",
 				"expiration_date": "2027-01-01",
 				"description":     "Test IP",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{"tag1"}),
+				"tags":            schema.NewSet(schema.HashString, []any{"tag1"}),
 			},
 		})
 
@@ -1402,28 +1482,150 @@ func TestIsVersionUpdateRequired(t *testing.T) {
 		assert.True(t, required)
 	})
 
-	t.Run("value items - new item added", func(t *testing.T) {
+	t.Run("value items - expiration_date in different format but same time (should not trigger update)", func(t *testing.T) {
 		t.Parallel()
-		oldSet := schema.NewSet(valueItemHashFn, []interface{}{
-			map[string]interface{}{
+		oldSet := schema.NewSet(valueItemHashFn, []any{
+			map[string]any{
 				"value":           "1.2.3.4",
-				"expiration_date": "2026-12-31",
+				"expiration_date": "2028-09-06T15:58:39.225+00:00",
 				"description":     "Test IP",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{}),
+				"tags":            schema.NewSet(schema.HashString, []any{}),
 			},
 		})
-		newSet := schema.NewSet(valueItemHashFn, []interface{}{
-			map[string]interface{}{
+		newSet := schema.NewSet(valueItemHashFn, []any{
+			map[string]any{
+				"value":           "1.2.3.4",
+				"expiration_date": "2028-09-06T15:58:39.225Z",
+				"description":     "Test IP",
+				"tags":            schema.NewSet(schema.HashString, []any{"blue", "red"}),
+			},
+		})
+
+		required, err := isVersionUpdateRequired(oldSet, newSet, false)
+		assert.NoError(t, err)
+		assert.False(t, required)
+	})
+
+	t.Run("value items - expiration_date in different format and different time", func(t *testing.T) {
+		t.Parallel()
+		oldSet := schema.NewSet(valueItemHashFn, []any{
+			map[string]any{
+				"value":           "1.2.3.4",
+				"expiration_date": "2028-09-06T15:58:39.225+00:00",
+				"description":     "Test IP",
+				"tags":            schema.NewSet(schema.HashString, []any{}),
+			},
+		})
+		newSet := schema.NewSet(valueItemHashFn, []any{
+			map[string]any{
+				"value":           "1.2.3.4",
+				"expiration_date": "2028-09-06T15:58:39.225+02:00",
+				"description":     "Test IP",
+				"tags":            schema.NewSet(schema.HashString, []any{}),
+			},
+		})
+
+		required, err := isVersionUpdateRequired(oldSet, newSet, false)
+		assert.NoError(t, err)
+		assert.True(t, required)
+	})
+
+	t.Run("value items - expiration_date differs by one millisecond", func(t *testing.T) {
+		t.Parallel()
+		oldSet := schema.NewSet(valueItemHashFn, []any{
+			map[string]any{
+				"value":           "1.2.3.4",
+				"expiration_date": "2028-09-06T15:58:39.225+00:00",
+				"description":     "Test IP",
+				"tags":            schema.NewSet(schema.HashString, []any{}),
+			},
+		})
+		newSet := schema.NewSet(valueItemHashFn, []any{
+			map[string]any{
+				"value":           "1.2.3.4",
+				"expiration_date": "2028-09-06T15:58:39.226Z",
+				"description":     "Test IP",
+				"tags":            schema.NewSet(schema.HashString, []any{}),
+			},
+		})
+
+		required, err := isVersionUpdateRequired(oldSet, newSet, false)
+		assert.NoError(t, err)
+		assert.True(t, required)
+	})
+
+	t.Run("value items - expiration_date with higher precision and trailing zeros but same time (should not trigger update)", func(t *testing.T) {
+		t.Parallel()
+		oldSet := schema.NewSet(valueItemHashFn, []any{
+			map[string]any{
+				"value":           "1.2.3.4",
+				"expiration_date": "2028-09-06T15:58:39.225+00:00",
+				"description":     "Test IP",
+				"tags":            schema.NewSet(schema.HashString, []any{}),
+			},
+		})
+		newSet := schema.NewSet(valueItemHashFn, []any{
+			map[string]any{
+				"value":           "1.2.3.4",
+				"expiration_date": "2028-09-06T15:58:39.225000000Z",
+				"description":     "Test IP",
+				"tags":            schema.NewSet(schema.HashString, []any{}),
+			},
+		})
+
+		required, err := isVersionUpdateRequired(oldSet, newSet, false)
+		assert.NoError(t, err)
+		assert.False(t, required)
+	})
+
+	t.Run("key-value items - expiration_date in different format but same time (should not trigger update)", func(t *testing.T) {
+		t.Parallel()
+		oldSet := schema.NewSet(keyValuesItemHashFn, []any{
+			map[string]any{
+				"key":             "User-Agent",
+				"values":          schema.NewSet(schema.HashString, []any{"Mozilla"}),
+				"expiration_date": "2028-09-06T15:58:39.225+00:00",
+				"description":     "Test header",
+				"tags":            schema.NewSet(schema.HashString, []any{}),
+			},
+		})
+		newSet := schema.NewSet(keyValuesItemHashFn, []any{
+			map[string]any{
+				"key":             "User-Agent",
+				"values":          schema.NewSet(schema.HashString, []any{"Mozilla"}),
+				"expiration_date": "2028-09-06T15:58:39.225Z",
+				"description":     "Test header",
+				"tags":            schema.NewSet(schema.HashString, []any{}),
+			},
+		})
+
+		required, err := isVersionUpdateRequired(oldSet, newSet, true)
+		assert.NoError(t, err)
+		assert.False(t, required)
+	})
+
+	t.Run("value items - new item added", func(t *testing.T) {
+		t.Parallel()
+		oldSet := schema.NewSet(valueItemHashFn, []any{
+			map[string]any{
 				"value":           "1.2.3.4",
 				"expiration_date": "2026-12-31",
 				"description":     "Test IP",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{}),
+				"tags":            schema.NewSet(schema.HashString, []any{}),
 			},
-			map[string]interface{}{
+		})
+		newSet := schema.NewSet(valueItemHashFn, []any{
+			map[string]any{
+				"value":           "1.2.3.4",
+				"expiration_date": "2026-12-31",
+				"description":     "Test IP",
+				"tags":            schema.NewSet(schema.HashString, []any{}),
+			},
+			map[string]any{
 				"value":           "5.6.7.8",
 				"expiration_date": "2026-12-31",
 				"description":     "Another IP",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{}),
+				"tags":            schema.NewSet(schema.HashString, []any{}),
 			},
 		})
 
@@ -1434,22 +1636,22 @@ func TestIsVersionUpdateRequired(t *testing.T) {
 
 	t.Run("key-value items - no changes", func(t *testing.T) {
 		t.Parallel()
-		oldSet := schema.NewSet(keyValuesItemHashFn, []interface{}{
-			map[string]interface{}{
+		oldSet := schema.NewSet(keyValuesItemHashFn, []any{
+			map[string]any{
 				"key":             "User-Agent",
-				"values":          schema.NewSet(schema.HashString, []interface{}{"Mozilla", "Chrome"}),
+				"values":          schema.NewSet(schema.HashString, []any{"Mozilla", "Chrome"}),
 				"expiration_date": "2026-12-31",
 				"description":     "Test header",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{}),
+				"tags":            schema.NewSet(schema.HashString, []any{}),
 			},
 		})
-		newSet := schema.NewSet(keyValuesItemHashFn, []interface{}{
-			map[string]interface{}{
+		newSet := schema.NewSet(keyValuesItemHashFn, []any{
+			map[string]any{
 				"key":             "User-Agent",
-				"values":          schema.NewSet(schema.HashString, []interface{}{"Mozilla", "Chrome"}),
+				"values":          schema.NewSet(schema.HashString, []any{"Mozilla", "Chrome"}),
 				"expiration_date": "2026-12-31",
 				"description":     "Test header",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{}),
+				"tags":            schema.NewSet(schema.HashString, []any{}),
 			},
 		})
 
@@ -1460,22 +1662,22 @@ func TestIsVersionUpdateRequired(t *testing.T) {
 
 	t.Run("key-value items - values changed", func(t *testing.T) {
 		t.Parallel()
-		oldSet := schema.NewSet(keyValuesItemHashFn, []interface{}{
-			map[string]interface{}{
+		oldSet := schema.NewSet(keyValuesItemHashFn, []any{
+			map[string]any{
 				"key":             "User-Agent",
-				"values":          schema.NewSet(schema.HashString, []interface{}{"Mozilla", "Chrome"}),
+				"values":          schema.NewSet(schema.HashString, []any{"Mozilla", "Chrome"}),
 				"expiration_date": "2026-12-31",
 				"description":     "Test header",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{}),
+				"tags":            schema.NewSet(schema.HashString, []any{}),
 			},
 		})
-		newSet := schema.NewSet(keyValuesItemHashFn, []interface{}{
-			map[string]interface{}{
+		newSet := schema.NewSet(keyValuesItemHashFn, []any{
+			map[string]any{
 				"key":             "User-Agent",
-				"values":          schema.NewSet(schema.HashString, []interface{}{"Firefox", "Safari"}),
+				"values":          schema.NewSet(schema.HashString, []any{"Firefox", "Safari"}),
 				"expiration_date": "2026-12-31",
 				"description":     "Test header",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{}),
+				"tags":            schema.NewSet(schema.HashString, []any{}),
 			},
 		})
 
@@ -1486,22 +1688,22 @@ func TestIsVersionUpdateRequired(t *testing.T) {
 
 	t.Run("key-value items - values order changed (should not trigger update)", func(t *testing.T) {
 		t.Parallel()
-		oldSet := schema.NewSet(keyValuesItemHashFn, []interface{}{
-			map[string]interface{}{
+		oldSet := schema.NewSet(keyValuesItemHashFn, []any{
+			map[string]any{
 				"key":             "User-Agent",
-				"values":          schema.NewSet(schema.HashString, []interface{}{"Chrome", "Mozilla"}),
+				"values":          schema.NewSet(schema.HashString, []any{"Chrome", "Mozilla"}),
 				"expiration_date": "2026-12-31",
 				"description":     "Test header",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{}),
+				"tags":            schema.NewSet(schema.HashString, []any{}),
 			},
 		})
-		newSet := schema.NewSet(keyValuesItemHashFn, []interface{}{
-			map[string]interface{}{
+		newSet := schema.NewSet(keyValuesItemHashFn, []any{
+			map[string]any{
 				"key":             "User-Agent",
-				"values":          schema.NewSet(schema.HashString, []interface{}{"Mozilla", "Chrome"}),
+				"values":          schema.NewSet(schema.HashString, []any{"Mozilla", "Chrome"}),
 				"expiration_date": "2026-12-31",
 				"description":     "Test header",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{}),
+				"tags":            schema.NewSet(schema.HashString, []any{}),
 			},
 		})
 
@@ -1512,22 +1714,22 @@ func TestIsVersionUpdateRequired(t *testing.T) {
 
 	t.Run("key-value items - expiration_date changed", func(t *testing.T) {
 		t.Parallel()
-		oldSet := schema.NewSet(keyValuesItemHashFn, []interface{}{
-			map[string]interface{}{
+		oldSet := schema.NewSet(keyValuesItemHashFn, []any{
+			map[string]any{
 				"key":             "User-Agent",
-				"values":          schema.NewSet(schema.HashString, []interface{}{"Mozilla", "Chrome"}),
+				"values":          schema.NewSet(schema.HashString, []any{"Mozilla", "Chrome"}),
 				"expiration_date": "2026-12-31",
 				"description":     "Test header",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{}),
+				"tags":            schema.NewSet(schema.HashString, []any{}),
 			},
 		})
-		newSet := schema.NewSet(keyValuesItemHashFn, []interface{}{
-			map[string]interface{}{
+		newSet := schema.NewSet(keyValuesItemHashFn, []any{
+			map[string]any{
 				"key":             "User-Agent",
-				"values":          schema.NewSet(schema.HashString, []interface{}{"Mozilla", "Chrome"}),
+				"values":          schema.NewSet(schema.HashString, []any{"Mozilla", "Chrome"}),
 				"expiration_date": "2027-01-01",
 				"description":     "Test header",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{}),
+				"tags":            schema.NewSet(schema.HashString, []any{}),
 			},
 		})
 
@@ -1538,29 +1740,29 @@ func TestIsVersionUpdateRequired(t *testing.T) {
 
 	t.Run("key-value items - new key added", func(t *testing.T) {
 		t.Parallel()
-		oldSet := schema.NewSet(keyValuesItemHashFn, []interface{}{
-			map[string]interface{}{
+		oldSet := schema.NewSet(keyValuesItemHashFn, []any{
+			map[string]any{
 				"key":             "User-Agent",
-				"values":          schema.NewSet(schema.HashString, []interface{}{"Mozilla"}),
+				"values":          schema.NewSet(schema.HashString, []any{"Mozilla"}),
 				"expiration_date": "2026-12-31",
 				"description":     "Test header",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{}),
+				"tags":            schema.NewSet(schema.HashString, []any{}),
 			},
 		})
-		newSet := schema.NewSet(keyValuesItemHashFn, []interface{}{
-			map[string]interface{}{
+		newSet := schema.NewSet(keyValuesItemHashFn, []any{
+			map[string]any{
 				"key":             "User-Agent",
-				"values":          schema.NewSet(schema.HashString, []interface{}{"Mozilla"}),
+				"values":          schema.NewSet(schema.HashString, []any{"Mozilla"}),
 				"expiration_date": "2026-12-31",
 				"description":     "Test header",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{}),
+				"tags":            schema.NewSet(schema.HashString, []any{}),
 			},
-			map[string]interface{}{
+			map[string]any{
 				"key":             "Accept",
-				"values":          schema.NewSet(schema.HashString, []interface{}{"application/json"}),
+				"values":          schema.NewSet(schema.HashString, []any{"application/json"}),
 				"expiration_date": "2026-12-31",
 				"description":     "Accept header",
-				"tags":            schema.NewSet(schema.HashString, []interface{}{}),
+				"tags":            schema.NewSet(schema.HashString, []any{}),
 			},
 		})
 
@@ -1568,4 +1770,151 @@ func TestIsVersionUpdateRequired(t *testing.T) {
 		assert.NoError(t, err)
 		assert.True(t, required)
 	})
+}
+
+func TestShouldUpdateItem(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		payload         clientlists.ListItemPayload
+		content         clientlists.ListItemContent
+		isKeyValuesItem bool
+		expected        bool
+	}{
+		"value item - no changes": {
+			payload:  clientlists.ListItemPayload{Value: "1.1.1.1", Description: "d", ExpirationDate: "2028-09-06T15:58:39.225Z", Tags: []string{"a"}},
+			content:  clientlists.ListItemContent{Value: "1.1.1.1", Description: "d", ExpirationDate: "2028-09-06T15:58:39.225Z", Tags: []string{"a"}},
+			expected: false,
+		},
+		"value item - same expiration date with different time zone offset": {
+			payload:  clientlists.ListItemPayload{Value: "1.1.1.1", ExpirationDate: "2028-09-06T15:58:39.225Z"},
+			content:  clientlists.ListItemContent{Value: "1.1.1.1", ExpirationDate: "2028-09-06T15:58:39.225+00:00"},
+			expected: false,
+		},
+		"value item - different expiration date": {
+			payload:  clientlists.ListItemPayload{Value: "1.1.1.1", ExpirationDate: "2028-09-06T15:58:39.225Z"},
+			content:  clientlists.ListItemContent{Value: "1.1.1.1", ExpirationDate: "2028-09-06T15:58:39.225+02:00"},
+			expected: true,
+		},
+		"value item - expiration date removed": {
+			payload:  clientlists.ListItemPayload{Value: "1.1.1.1"},
+			content:  clientlists.ListItemContent{Value: "1.1.1.1", ExpirationDate: "2028-09-06T15:58:39.225+00:00"},
+			expected: true,
+		},
+		"value item - description changed": {
+			payload:  clientlists.ListItemPayload{Value: "1.1.1.1", Description: "new", ExpirationDate: "2028-09-06T15:58:39.225Z"},
+			content:  clientlists.ListItemContent{Value: "1.1.1.1", Description: "old", ExpirationDate: "2028-09-06T15:58:39.225+00:00"},
+			expected: true,
+		},
+		"key-values item - same expiration date with different time zone offset": {
+			payload:         clientlists.ListItemPayload{Key: "User-Agent", Values: []string{"Mozilla"}, ExpirationDate: "2028-09-06T15:58:39.225Z"},
+			content:         clientlists.ListItemContent{Key: "User-Agent", Values: []string{"Mozilla"}, ExpirationDate: "2028-09-06T15:58:39.225+00:00"},
+			isKeyValuesItem: true,
+			expected:        false,
+		},
+		"key-values item - different expiration date": {
+			payload:         clientlists.ListItemPayload{Key: "User-Agent", Values: []string{"Mozilla"}, ExpirationDate: "2028-09-06T15:58:39.225Z"},
+			content:         clientlists.ListItemContent{Key: "User-Agent", Values: []string{"Mozilla"}, ExpirationDate: "2029-09-06T15:58:39.225+00:00"},
+			isKeyValuesItem: true,
+			expected:        true,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.expected, shouldUpdateItem(tc.payload, tc.content, tc.isKeyValuesItem))
+		})
+	}
+}
+
+func TestNormalizeExpirationDate(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		value    string
+		expected string
+	}{
+		"API format is not changed": {
+			value:    "2028-09-06T15:58:39.225+00:00",
+			expected: "2028-09-06T15:58:39.225+00:00",
+		},
+		"UTC designator": {
+			value:    "2028-09-06T15:58:39.225Z",
+			expected: "2028-09-06T15:58:39.225+00:00",
+		},
+		"non-zero offset is converted to UTC": {
+			value:    "2028-09-06T17:58:39.225+02:00",
+			expected: "2028-09-06T15:58:39.225+00:00",
+		},
+		"no fractional seconds": {
+			value:    "2028-09-06T15:58:39Z",
+			expected: "2028-09-06T15:58:39.000+00:00",
+		},
+		"fractional seconds with less than 3 digits": {
+			value:    "2028-09-06T15:58:39.2Z",
+			expected: "2028-09-06T15:58:39.200+00:00",
+		},
+		"empty value is not changed": {
+			value:    "",
+			expected: "",
+		},
+		"value in unsupported format is not changed": {
+			value:    "2028-09-06",
+			expected: "2028-09-06",
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.expected, normalizeExpirationDate(tc.value))
+		})
+	}
+}
+
+func TestValidateExpirationDate(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		value       string
+		expectedErr string
+	}{
+		"empty value": {
+			value: "",
+		},
+		"millisecond precision": {
+			value: "2028-09-06T15:58:39.225Z",
+		},
+		"no fractional seconds": {
+			value: "2028-09-06T15:58:39+02:00",
+		},
+		"higher precision with trailing zeros": {
+			value: "2028-09-06T15:58:39.225000Z",
+		},
+		"microsecond precision": {
+			value:       "2028-09-06T15:58:39.225001Z",
+			expectedErr: "must not be more precise than milliseconds",
+		},
+		"nanosecond precision": {
+			value:       "2028-09-06T15:58:39.225999999+00:00",
+			expectedErr: "must not be more precise than milliseconds",
+		},
+		"date only": {
+			value:       "2028-09-06",
+			expectedErr: "must be in ISO 8601 date-time format",
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			err := validateExpirationDate(map[string]any{"expiration_date": tc.value})
+			if tc.expectedErr == "" {
+				assert.NoError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, tc.expectedErr)
+		})
+	}
 }

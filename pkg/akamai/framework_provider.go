@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/akamai/terraform-provider-akamai/v12/pkg/cache"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/common/tf/validators"
 	"github.com/akamai/terraform-provider-akamai/v12/pkg/subprovider"
 	"github.com/akamai/terraform-provider-akamai/v12/version"
@@ -22,9 +23,13 @@ import (
 var _ provider.Provider = &Provider{}
 var _ provider.ProviderWithActions = &Provider{}
 
+// DefaultCacheEnabled is the value for cache_enabled when not provided.
+const DefaultCacheEnabled = true
+
 // Provider is the implementation of akamai terraform provider which uses terraform-plugin-framework
 type Provider struct {
 	subproviders []subprovider.Subprovider
+	cache        *cache.Cache
 }
 
 // ProviderModel represents the model of Provider configuration
@@ -153,7 +158,7 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 	}
 
 	if data.CacheEnabled.IsNull() {
-		data.CacheEnabled = types.BoolValue(true)
+		data.CacheEnabled = types.BoolValue(DefaultCacheEnabled)
 	}
 
 	if data.RequestLimit.IsNull() {
@@ -231,6 +236,7 @@ func (p *Provider) Configure(ctx context.Context, req provider.ConfigureRequest,
 		ctx:            ctx,
 		requestLimit:   requestLimit,
 		enableCache:    data.CacheEnabled.ValueBool(),
+		cache:          p.cache,
 		retryMax:       retryMax,
 		retryWaitMin:   time.Duration(retryWaitMin) * time.Second,
 		retryWaitMax:   time.Duration(retryWaitMax) * time.Second,

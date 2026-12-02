@@ -15,6 +15,7 @@ import (
 	_ "github.com/akamai/terraform-provider-akamai/v12/pkg/providers/cps"
 	_ "github.com/akamai/terraform-provider-akamai/v12/pkg/providers/datastream"
 	_ "github.com/akamai/terraform-provider-akamai/v12/pkg/providers/dns"
+	_ "github.com/akamai/terraform-provider-akamai/v12/pkg/providers/eaa"
 	_ "github.com/akamai/terraform-provider-akamai/v12/pkg/providers/edgeworkers"
 	_ "github.com/akamai/terraform-provider-akamai/v12/pkg/providers/gtm"
 	_ "github.com/akamai/terraform-provider-akamai/v12/pkg/providers/iam"

@@ -5,12 +5,14 @@ import (
 	"fmt"
 
 	"github.com/akamai/terraform-provider-akamai/v12/internal/edgegrid"
+	"github.com/akamai/terraform-provider-akamai/v12/pkg/cache"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 )
 
 // Resource is the base struct for all resources.
 type Resource struct {
 	Client edgegrid.Client
+	Cache  *cache.Cache
 }
 
 // Configure implements resource.ResourceWithConfigure.
@@ -32,4 +34,5 @@ func (r *Resource) Configure(_ context.Context, req resource.ConfigureRequest, r
 	}
 
 	r.Client = m.Client()
+	r.Cache = m.Cache()
 }

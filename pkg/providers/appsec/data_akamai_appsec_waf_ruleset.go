@@ -127,7 +127,7 @@ func (d *wafRulesetDataSource) Read(ctx context.Context, req datasource.ReadRequ
 	policyID := data.SecurityPolicyID.ValueString()
 
 	// Get the latest version for this configuration
-	version, err := getLatestConfigVersion(ctx, configID, d.Client.GetAPPSEC())
+	version, err := getLatestConfigVersion(ctx, configID, d.Client.GetAPPSEC(), d.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("retrieving config version", err.Error())
 		return

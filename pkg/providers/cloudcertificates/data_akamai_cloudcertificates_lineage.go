@@ -97,6 +97,7 @@ func (d *lineageDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		}
 		return
 	}
+	addValidationWarnings(&resp.Diagnostics, lineage.ValidationResults)
 
 	data = mapLineageResponseToModel(data.LineageID, data.ExpandGenerations, lineage)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)

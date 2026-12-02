@@ -58,6 +58,7 @@ func resourceMatchTarget() *schema.Resource {
 func resourceMatchTargetCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	meta := meta.Must(m)
 	client := meta.Client().GetAPPSEC()
+	passedCache := meta.Cache()
 	logger := meta.Log("APPSEC", "resourceMatchTargetCreate")
 	logger.Debugf("in resourceMatchTargetCreate")
 
@@ -65,12 +66,12 @@ func resourceMatchTargetCreate(ctx context.Context, d *schema.ResourceData, m in
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "matchTarget", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "matchTarget", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	defer invalidateMatchTargetCache(configID, version, logger)
+	defer invalidateMatchTargetCache(configID, version, logger, passedCache)
 
 	createMatchTarget := appsec.CreateMatchTargetRequest{}
 	jsonpostpayload := d.Get("match_target")
@@ -96,7 +97,7 @@ func resourceMatchTargetCreate(ctx context.Context, d *schema.ResourceData, m in
 	}
 
 	// Drop the cached list before reading back, otherwise the read would not see the new target.
-	invalidateMatchTargetCache(configID, version, logger)
+	invalidateMatchTargetCache(configID, version, logger, passedCache)
 	return resourceMatchTargetRead(ctx, d, m)
 }
 
@@ -115,7 +116,7 @@ func resourceMatchTargetRead(ctx context.Context, d *schema.ResourceData, m inte
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -176,7 +177,7 @@ func resourceMatchTargetImport(ctx context.Context, d *schema.ResourceData, m in
 	if err != nil {
 		return nil, err
 	}
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 	if err != nil {
 		return nil, err
 	}
@@ -218,6 +219,7 @@ func resourceMatchTargetImport(ctx context.Context, d *schema.ResourceData, m in
 func resourceMatchTargetUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	meta := meta.Must(m)
 	client := meta.Client().GetAPPSEC()
+	passedCache := meta.Cache()
 	logger := meta.Log("APPSEC", "resourceMatchTargetUpdate")
 	logger.Debugf("in resourceMatchTargetUpdate")
 
@@ -230,7 +232,7 @@ func resourceMatchTargetUpdate(ctx context.Context, d *schema.ResourceData, m in
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "matchTarget", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "matchTarget", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -240,7 +242,7 @@ func resourceMatchTargetUpdate(ctx context.Context, d *schema.ResourceData, m in
 		return diag.FromErr(err)
 	}
 
-	defer invalidateMatchTargetCache(configID, version, logger)
+	defer invalidateMatchTargetCache(configID, version, logger, passedCache)
 
 	jsonpostpayload := d.Get("match_target")
 	jsonPayloadRaw := []byte(jsonpostpayload.(string))
@@ -259,13 +261,14 @@ func resourceMatchTargetUpdate(ctx context.Context, d *schema.ResourceData, m in
 	}
 
 	// Drop the cached list before reading back, otherwise the read would return the pre-update target.
-	invalidateMatchTargetCache(configID, version, logger)
+	invalidateMatchTargetCache(configID, version, logger, passedCache)
 	return resourceMatchTargetRead(ctx, d, m)
 }
 
 func resourceMatchTargetDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	meta := meta.Must(m)
 	client := meta.Client().GetAPPSEC()
+	passedCache := meta.Cache()
 	logger := meta.Log("APPSEC", "resourceMatchTargetDelete")
 	logger.Debugf("in resourceMatchTargetDelete")
 
@@ -278,7 +281,7 @@ func resourceMatchTargetDelete(ctx context.Context, d *schema.ResourceData, m in
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "matchTarget", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "matchTarget", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -288,7 +291,7 @@ func resourceMatchTargetDelete(ctx context.Context, d *schema.ResourceData, m in
 		return diag.FromErr(err)
 	}
 
-	defer invalidateMatchTargetCache(configID, version, logger)
+	defer invalidateMatchTargetCache(configID, version, logger, passedCache)
 
 	removeMatchTarget := appsec.RemoveMatchTargetRequest{
 		ConfigID:      configID,

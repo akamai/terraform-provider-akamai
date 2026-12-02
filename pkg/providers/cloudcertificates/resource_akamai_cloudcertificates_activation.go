@@ -509,6 +509,7 @@ func (r *activationResource) promoteNetworksAndWait(ctx context.Context, lineage
 				generationID, lineageID, text.JoinStringBased(networks, " and ")))
 		return results, diags
 	}
+	addValidationWarnings(&diags, result.ValidationResults)
 
 	for i, network := range networks {
 		model, d := r.finishNetworkActivation(ctx, lineageID, network, result.Items)

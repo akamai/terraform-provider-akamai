@@ -35,11 +35,13 @@ func TestResourceEdgeworkersActivation(t *testing.T) {
 		CheckEqual("activation_id", "1").
 		CheckEqual("auto_pin", "true")
 
-	tests := map[string]struct {
+	type testCase struct {
 		init            func(*edgeworkers.Mock)
 		steps           []resource.TestStep
 		omitDefaultMock bool
-	}{
+	}
+
+	tests := map[string]testCase{
 		"create and read activation - no previous activations": {
 			init: func(m *edgeworkers.Mock) {
 				net := edgeworkers.ActivationNetworkStaging
@@ -244,6 +246,7 @@ func TestResourceEdgeworkersActivation(t *testing.T) {
 				expectGetActivation(m, edgeworkerID, activationID, net, version, activationStatusPresubmit, nil).Times(2)
 				expectGetActivation(m, edgeworkerID, activationID, net, version, activationStatusPending, nil).Times(2)
 				expectGetActivation(m, edgeworkerID, activationID, net, version, activationStatusInProgress, nil).Times(2)
+				expectGetActivation(m, edgeworkerID, activationID, net, version, activationStatusDeployed, nil).Times(2)
 				expectGetActivation(m, edgeworkerID, activationID, net, version, activationStatusComplete, nil).Once()
 
 				// read
@@ -294,6 +297,40 @@ func TestResourceEdgeworkersActivation(t *testing.T) {
 				{
 					Config: testutils.LoadFixtureStringf(t, "%s/edgeworkers_activation_version_test_stag.tf", workdir),
 					Check: baseChecker.
+						Build(),
+				},
+			},
+		},
+		"create and read activation - production version already deployed": {
+			init: func(client *edgeworkers.Mock) {
+				net := edgeworkers.ActivationNetworkProduction
+				version := "test"
+				activationID := 1
+				note := "note for edgeworkers activation"
+
+				// create
+				expectListEdgeWorkerVersions(client, edgeworkerID, []edgeworkers.EdgeWorkerVersion{
+					*createStubEdgeworkerVersion(edgeworkerID, version),
+				}, nil).Once()
+				expectListActivations(client, edgeworkerID, "", []edgeworkers.Activation{
+					*createStubActivation(edgeworkerID, activationID, net, version, activationStatusDeployed, "", note),
+				}, nil).Once()
+				expectGetActivation(client, edgeworkerID, activationID, net, version, activationStatusDeployed, nil).Once()
+				expectGetActivation(client, edgeworkerID, activationID, net, version, activationStatusComplete, nil).Once()
+
+				// read
+				expectFullRead(client, edgeworkerID, version, []edgeworkers.Activation{
+					*createStubActivation(edgeworkerID, activationID, net, version, activationStatusComplete, "", note),
+				}, []edgeworkers.Deactivation{}, 2)
+
+				// delete
+				expectFullDeactivation(client, edgeworkerID, 1, net, version, note)
+			},
+			steps: []resource.TestStep{
+				{
+					Config: testutils.LoadFixtureString(t, "testdata/TestResourceEdgeWorkersActivation/edgeworkers_activation_version_test_prod.tf"),
+					Check: baseChecker.
+						CheckEqual("network", productionNetwork).
 						Build(),
 				},
 			},
@@ -791,6 +828,7 @@ func TestResourceEdgeworkersActivation(t *testing.T) {
 				expectGetDeactivation(m, edgeworkerID, 1, net, version, activationStatusPresubmit, nil).Times(2)
 				expectGetDeactivation(m, edgeworkerID, 1, net, version, activationStatusPending, nil).Times(2)
 				expectGetDeactivation(m, edgeworkerID, 1, net, version, activationStatusInProgress, nil).Times(2)
+				expectGetDeactivation(m, edgeworkerID, 1, net, version, activationStatusDeployed, nil).Times(2)
 				expectGetDeactivation(m, edgeworkerID, 1, net, version, activationStatusComplete, nil).Once()
 			},
 			steps: []resource.TestStep{
@@ -1009,6 +1047,7 @@ func TestResourceEdgeworkersActivation(t *testing.T) {
 				expectGetActivation(m, edgeworkerID, activationID, net, version, activationStatusPresubmit, nil).Once()
 				expectGetActivation(m, edgeworkerID, activationID, net, version, activationStatusPending, nil).Once()
 				expectGetActivation(m, edgeworkerID, activationID, net, version, activationStatusInProgress, nil).Once()
+				expectGetActivation(m, edgeworkerID, activationID, net, version, activationStatusDeployed, nil).Once()
 				expectGetActivation(m, edgeworkerID, activationID, net, version, "", fmt.Errorf("oops")).Once()
 			},
 			steps: []resource.TestStep{
@@ -1035,6 +1074,7 @@ func TestResourceEdgeworkersActivation(t *testing.T) {
 				expectGetActivation(m, edgeworkerID, activationID, net, version, activationStatusPresubmit, nil).Once()
 				expectGetActivation(m, edgeworkerID, activationID, net, version, activationStatusPending, nil).Once()
 				expectGetActivation(m, edgeworkerID, activationID, net, version, activationStatusInProgress, nil).Once()
+				expectGetActivation(m, edgeworkerID, activationID, net, version, activationStatusDeployed, nil).Once()
 				expectGetActivation(m, edgeworkerID, activationID, net, version, "ERROR", nil).Once()
 			},
 			steps: []resource.TestStep{
@@ -1362,6 +1402,38 @@ func TestResourceEdgeworkersActivation(t *testing.T) {
 			},
 			omitDefaultMock: true,
 		},
+	}
+
+	for _, status := range []string{
+		"CANCELLING",
+		"CANCELLED",
+		"ABORTED",
+		"ERROR",
+		"DELETED_BY_AKAMAI",
+		"EXPIRED",
+	} {
+		tests["error on create - deployed activation status "+status] = testCase{
+			init: func(client *edgeworkers.Mock) {
+				version := "test"
+				activationID := 1
+				network := edgeworkers.ActivationNetworkProduction
+				note := "note for edgeworkers activation"
+
+				expectListEdgeWorkerVersions(client, edgeworkerID, []edgeworkers.EdgeWorkerVersion{
+					*createStubEdgeworkerVersion(edgeworkerID, version),
+				}, nil).Once()
+				expectListActivations(client, edgeworkerID, "", []edgeworkers.Activation{}, nil).Once()
+				expectActivateVersion(client, edgeworkerID, activationID, network, version, note, true, nil).Once()
+				deployed := expectGetActivation(client, edgeworkerID, activationID, network, version, activationStatusDeployed, nil).Once()
+				expectGetActivation(client, edgeworkerID, activationID, network, version, status, nil).Once().NotBefore(deployed)
+			},
+			steps: []resource.TestStep{
+				{
+					Config:      testutils.LoadFixtureString(t, "testdata/TestResourceEdgeWorkersActivation/edgeworkers_activation_version_test_prod.tf"),
+					ExpectError: regexp.MustCompile("edgeworker activation: edgeworker activation failure"),
+				},
+			},
+		}
 	}
 
 	// redefining times to accelerate tests

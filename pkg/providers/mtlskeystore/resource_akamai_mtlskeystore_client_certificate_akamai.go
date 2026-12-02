@@ -43,6 +43,7 @@ var (
 
 type clientCertificateAkamaiResource struct {
 	meta.Resource
+	pollingInterval time.Duration
 }
 
 type clientCertificateAkamaiResourceModel struct {
@@ -116,13 +117,15 @@ var (
 		},
 	}
 
-	pollingDuration                 = 30 * time.Second
-	akamaiCertificateDefaultTimeout = 30 * time.Minute
+	defaultAkamaiCertificatePollingInterval = 30 * time.Second
+	akamaiCertificateDefaultTimeout         = 30 * time.Minute
 )
 
 // NewClientCertificateAkamaiResource returns a new mtls keystore client certificate akamai resource.
 func NewClientCertificateAkamaiResource() resource.Resource {
-	return &clientCertificateAkamaiResource{}
+	return &clientCertificateAkamaiResource{
+		pollingInterval: defaultAkamaiCertificatePollingInterval,
+	}
 }
 
 func (c *clientCertificateAkamaiResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -371,7 +374,7 @@ func (c *clientCertificateAkamaiResource) Create(ctx context.Context, req resour
 	plan.PreferredCA = types.StringPointerValue(clientCertificateRequest.PreferredCA)
 
 	// During creation process it is expected to versions slice contain only one element
-	versions, err := waitUntilVersionDeployed(ctx, client, plan.CertificateID.ValueInt64(), timeout)
+	versions, err := c.waitUntilVersionDeployed(ctx, client, plan.CertificateID.ValueInt64(), timeout)
 	if err != nil {
 		resp.Diagnostics.AddError("Error waiting for client certificate version deployment", err.Error())
 		return
@@ -536,7 +539,7 @@ func (c *clientCertificateAkamaiResource) Update(ctx context.Context, req resour
 			return
 		}
 
-		versions, err := waitUntilVersionDeployed(ctx, client, plan.CertificateID.ValueInt64(), timeout)
+		versions, err := c.waitUntilVersionDeployed(ctx, client, plan.CertificateID.ValueInt64(), timeout)
 		if err != nil {
 			resp.Diagnostics.AddError("Error waiting for client certificate version deployment", err.Error())
 			return
@@ -678,7 +681,12 @@ func (c *clientCertificateAkamaiResource) ImportState(ctx context.Context, req r
 		return
 	}
 
-	if onlyOneVersionPendingDelete(ctx, client, certificateID, false, mtlskeystore.SignerAkamai) {
+	onlyOnePendingDelete, err := onlyOneVersionPendingDelete(ctx, client, certificateID, mtlskeystore.SignerAkamai)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to Get Client Certificate Versions", err.Error())
+		return
+	}
+	if onlyOnePendingDelete {
 		resp.Diagnostics.AddError("Certificate in Delete Pending State", fmt.Sprintf("The client certificate %d has only one version and it's in `DELETE_PENDING` state. In order to import this resource, rotate this client certificate first", certificateID))
 		return
 	}
@@ -687,10 +695,10 @@ func (c *clientCertificateAkamaiResource) ImportState(ctx context.Context, req r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
-func onlyOneVersionPendingDelete(ctx context.Context, client mtlskeystore.MTLSKeystore, clientID int64, withAssociatedProperties bool, signer mtlskeystore.Signer) bool {
-	versions, err := client.ListClientCertificateVersions(ctx, mtlskeystore.ListClientCertificateVersionsRequest{CertificateID: clientID, IncludeAssociatedProperties: withAssociatedProperties})
+func onlyOneVersionPendingDelete(ctx context.Context, client mtlskeystore.MTLSKeystore, clientID int64, signer mtlskeystore.Signer) (bool, error) {
+	versions, err := client.ListClientCertificateVersions(ctx, mtlskeystore.ListClientCertificateVersionsRequest{CertificateID: clientID, IncludeAssociatedProperties: true, IncludeAssociations: true})
 	if err != nil {
-		return false
+		return false, err
 	}
 	numberOfActualVersions := 0
 	for _, version := range versions.Versions {
@@ -701,7 +709,7 @@ func onlyOneVersionPendingDelete(ctx context.Context, client mtlskeystore.MTLSKe
 		numberOfActualVersions++
 	}
 
-	return numberOfActualVersions == 1 && versions.Versions[0].Status == string(mtlskeystore.CertificateVersionStatusDeletePending)
+	return numberOfActualVersions == 1 && versions.Versions[0].Status == string(mtlskeystore.CertificateVersionStatusDeletePending), nil
 }
 
 func (c *clientCertificateAkamaiResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -714,12 +722,20 @@ func (c *clientCertificateAkamaiResource) Delete(ctx context.Context, req resour
 	client := c.Client.GetMTLSKeystore()
 
 	versions, err := client.ListClientCertificateVersions(ctx, mtlskeystore.ListClientCertificateVersionsRequest{
-		CertificateID: state.CertificateID.ValueInt64(),
+		CertificateID:               state.CertificateID.ValueInt64(),
+		IncludeAssociatedProperties: true,
+		IncludeAssociations:         true,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to Get Client Certificate Versions", err.Error())
 		return
 	}
+
+	if err := checkVersionAssociations(versions.Versions, nil); err != nil {
+		resp.Diagnostics.AddError("Cannot Delete Client Certificate Versions", err.Error())
+		return
+	}
+
 	for _, version := range versions.Versions {
 		if version.Status == string(mtlskeystore.CertificateVersionStatusDeletePending) {
 			tflog.Debug(ctx, fmt.Sprintf("Client Certificate Version %d is already in delete pending state, skipping deletion", version.Version))
@@ -739,6 +755,28 @@ func (c *clientCertificateAkamaiResource) Delete(ctx context.Context, req resour
 }
 
 func (c *clientCertificateAkamaiResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if modifiers.IsDelete(req) {
+		var state clientCertificateAkamaiResourceModel
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		var stateVersions []clientCertificateAkamaiVersionModel
+		diags := state.Versions.ElementsAs(ctx, &stateVersions, false)
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		var versionsToRemove []int64
+		for _, version := range stateVersions {
+			versionsToRemove = append(versionsToRemove, version.Version.ValueInt64())
+		}
+		if err := checkStatus(ctx, c.Client.GetMTLSKeystore(), state.CertificateID.ValueInt64(), versionsToRemove); err != nil {
+			resp.Diagnostics.AddError("Cannot Delete Client Certificate Versions", err.Error())
+		}
+		return
+	}
+
 	var state, plan clientCertificateAkamaiResourceModel
 	if modifiers.IsUpdate(req) {
 		if !state.Subject.Equal(plan.Subject) {
@@ -839,7 +877,7 @@ func (m *clientCertificateAkamaiResourceModel) populateVersionModelFromResponse(
 	return nil
 }
 
-func waitUntilVersionDeployed(ctx context.Context, client mtlskeystore.MTLSKeystore, certificateID int64, timeout time.Duration) ([]mtlskeystore.ClientCertificateVersion, error) {
+func (c *clientCertificateAkamaiResource) waitUntilVersionDeployed(ctx context.Context, client mtlskeystore.MTLSKeystore, certificateID int64, timeout time.Duration) ([]mtlskeystore.ClientCertificateVersion, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -856,11 +894,11 @@ func waitUntilVersionDeployed(ctx context.Context, client mtlskeystore.MTLSKeyst
 		}
 
 		select {
-		case <-time.After(pollingDuration):
+		case <-time.After(c.pollingInterval):
 			continue
 		case <-ctx.Done():
 			return nil,
-				fmt.Errorf("timeout %s waiting for client certificate deployment exeeded specified limit", timeout.String())
+				fmt.Errorf("timeout %s waiting for client certificate deployment exceeded specified limit", timeout.String())
 		}
 	}
 }

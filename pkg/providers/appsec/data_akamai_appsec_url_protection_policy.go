@@ -261,7 +261,7 @@ func (d *urlProtectionPolicyDataSource) Read(ctx context.Context, req datasource
 	configID := data.ConfigID.ValueInt64()
 	urlProtectionID := data.URLProtectionID.ValueInt64()
 
-	version, err := getLatestConfigVersion(ctx, configID, d.Client.GetAPPSEC())
+	version, err := getLatestConfigVersion(ctx, configID, d.Client.GetAPPSEC(), d.Cache)
 	if err != nil {
 		resp.Diagnostics.AddError("invalid config version", err.Error())
 		return

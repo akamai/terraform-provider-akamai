@@ -250,7 +250,7 @@ func (r *uploadResource) Create(ctx context.Context, req resource.CreateRequest,
 					"Import the existing upload instead: terraform import <resource address> %d,%d", generationID, lineageID, a.KeyType, lineageID, generationID))
 			return
 		}
-		_, err = client.UploadSignedCertificate(ctx, cloudcertificates.UploadSignedCertificateRequest{
+		uploaded, err := client.UploadSignedCertificate(ctx, cloudcertificates.UploadSignedCertificateRequest{
 			LineageID:           lineageID,
 			GenerationID:        generationID,
 			AcknowledgeWarnings: plan.AcknowledgeWarnings.ValueBool(),
@@ -260,6 +260,7 @@ func (r *uploadResource) Create(ctx context.Context, req resource.CreateRequest,
 			resp.Diagnostics.Append(uploadCertificateErrorDiagnostics(err, lineageID, generationID)...)
 			return
 		}
+		addUploadValidationWarnings(&resp.Diagnostics, uploaded.ValidationResults)
 		uploadedAlgorithms = planAlgorithms
 	case lineage.CurrentProduction != nil:
 		// No head means the lineage is fully promoted. CompleteLineage leaves production untouched and creates a
@@ -587,7 +588,7 @@ func (r *uploadResource) Update(ctx context.Context, req resource.UpdateRequest,
 
 	var generation *cloudcertificates.GetGenerationResponse
 	if len(diff.New) > 0 {
-		_, err := client.UploadSignedCertificate(ctx, cloudcertificates.UploadSignedCertificateRequest{
+		uploaded, err := client.UploadSignedCertificate(ctx, cloudcertificates.UploadSignedCertificateRequest{
 			LineageID:           lineageID,
 			GenerationID:        generationID,
 			AcknowledgeWarnings: plan.AcknowledgeWarnings.ValueBool(),
@@ -597,6 +598,7 @@ func (r *uploadResource) Update(ctx context.Context, req resource.UpdateRequest,
 			resp.Diagnostics.Append(uploadCertificateErrorDiagnostics(err, lineageID, generationID)...)
 			return
 		}
+		addUploadValidationWarnings(&resp.Diagnostics, uploaded.ValidationResults)
 
 		timeout, diags := plan.Timeouts.Update(ctx, r.pollTimeout)
 		resp.Diagnostics.Append(diags...)

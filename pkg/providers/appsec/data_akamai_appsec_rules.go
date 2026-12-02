@@ -69,7 +69,7 @@ func dataSourceRulesRead(ctx context.Context, d *schema.ResourceData, m interfac
 	}
 	getRules.ConfigID = configID
 
-	if getRules.Version, err = getLatestConfigVersion(ctx, configID, client); err != nil {
+	if getRules.Version, err = getLatestConfigVersion(ctx, configID, client, meta.Cache()); err != nil {
 		return diag.FromErr(err)
 	}
 

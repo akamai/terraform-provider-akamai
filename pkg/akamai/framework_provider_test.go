@@ -42,7 +42,8 @@ func TestFramework_ConfigureCache_EnabledInContext(t *testing.T) {
 
 	for name, testcase := range tests {
 		t.Run(name, func(t *testing.T) {
-			cache.Enable(false)
+			testCache := cache.Default()
+			testCache.Enable(false)
 
 			resource.Test(t, resource.TestCase{
 				IsUnitTest:               true,
@@ -59,7 +60,7 @@ func TestFramework_ConfigureCache_EnabledInContext(t *testing.T) {
 				},
 			})
 
-			assert.Equal(t, testcase.expectedCacheEnabledState, cache.IsEnabled())
+			assert.Equal(t, testcase.expectedCacheEnabledState, testCache.IsEnabled())
 		})
 	}
 }

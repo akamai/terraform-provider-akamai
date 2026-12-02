@@ -14,8 +14,10 @@ import (
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/cloudwrapper"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/cps"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/datastream"
+	datastreamv4 "github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/datastream/v4"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/dns"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/domainownership"
+	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/eaa"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/edgeworkers"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/gtm"
 	"github.com/akamai/AkamaiOPEN-edgegrid-golang/v15/pkg/hapi"
@@ -47,8 +49,10 @@ type TestClient struct {
 	CloudWrapper      *cloudwrapper.Mock
 	CPS               *cps.Mock
 	DataStream        *datastream.Mock
+	DataStreamV4      *datastreamv4.Mock
 	DNS               *dns.Mock
 	DomainOwnership   *domainownership.Mock
+	EAA               *eaa.Mock
 	EdgeWorkers       *edgeworkers.Mock
 	GTM               *gtm.Mock
 	HAPI              *hapi.Mock
@@ -77,8 +81,10 @@ func NewTestClient() *TestClient {
 		CloudWrapper:      &cloudwrapper.Mock{},
 		CPS:               &cps.Mock{},
 		DataStream:        &datastream.Mock{},
+		DataStreamV4:      &datastreamv4.Mock{},
 		DNS:               &dns.Mock{},
 		DomainOwnership:   &domainownership.Mock{},
+		EAA:               &eaa.Mock{},
 		EdgeWorkers:       &edgeworkers.Mock{},
 		GTM:               &gtm.Mock{},
 		HAPI:              &hapi.Mock{},
@@ -157,6 +163,11 @@ func (c *TestClient) GetDataStream() datastream.DS {
 	return c.DataStream
 }
 
+// GetDataStreamV4 returns the mock DataStream V4 client.
+func (c *TestClient) GetDataStreamV4() datastreamv4.DS {
+	return c.DataStreamV4
+}
+
 // GetDNS returns the mock DNS client.
 func (c *TestClient) GetDNS() dns.DNS {
 	return c.DNS
@@ -165,6 +176,11 @@ func (c *TestClient) GetDNS() dns.DNS {
 // GetDomainOwnership returns the mock Domain Ownership client.
 func (c *TestClient) GetDomainOwnership() domainownership.DomainOwnership {
 	return c.DomainOwnership
+}
+
+// GetEAA returns the mock EAA client.
+func (c *TestClient) GetEAA() eaa.EAA {
+	return c.EAA
 }
 
 // GetEdgeWorkers returns the mock EdgeWorkers client.

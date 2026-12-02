@@ -21,6 +21,15 @@ import (
 
 // NewSDKProvider returns the provider function to terraform
 func NewSDKProvider(subprovs ...subprovider.Subprovider) plugin.ProviderFunc {
+	return newSDKProvider(nil, subprovs...)
+}
+
+// NewSDKProviderWithCache returns a provider using the supplied cache instance.
+func NewSDKProviderWithCache(cache *cache.Cache, subprovs ...subprovider.Subprovider) plugin.ProviderFunc {
+	return newSDKProvider(cache, subprovs...)
+}
+
+func newSDKProvider(cache *cache.Cache, subprovs ...subprovider.Subprovider) plugin.ProviderFunc {
 	prov := &schema.Provider{
 		Schema: map[string]*schema.Schema{
 			"edgerc": {
@@ -113,24 +122,22 @@ func NewSDKProvider(subprovs ...subprovider.Subprovider) plugin.ProviderFunc {
 		}
 	}
 
-	prov.ConfigureContextFunc = configureProviderContext(prov)
+	prov.ConfigureContextFunc = configureProviderContext(prov, cache)
 
 	return func() *schema.Provider {
 		return prov
 	}
 }
 
-func configureProviderContext(p *schema.Provider) schema.ConfigureContextFunc {
+func configureProviderContext(p *schema.Provider, cache *cache.Cache) schema.ConfigureContextFunc {
 	return func(ctx context.Context, d *schema.ResourceData) (any, diag.Diagnostics) {
 		cacheEnabled, err := tf.GetBoolValue("cache_enabled", d)
 		if err != nil {
 			if !errors.Is(err, tf.ErrNotFound) {
 				return nil, diag.FromErr(err)
 			}
-			cacheEnabled = true
+			cacheEnabled = DefaultCacheEnabled
 		}
-		cache.Enable(cacheEnabled)
-
 		edgercPath, err := tf.GetStringValue("edgerc", d)
 		if err != nil {
 			if !errors.Is(err, tf.ErrNotFound) {
@@ -203,6 +210,7 @@ func configureProviderContext(p *schema.Provider) schema.ConfigureContextFunc {
 			ctx:            ctx,
 			requestLimit:   requestLimit,
 			enableCache:    cacheEnabled,
+			cache:          cache,
 			retryMax:       retryMax,
 			retryWaitMin:   time.Duration(retryWaitMin) * time.Second,
 			retryWaitMax:   time.Duration(retryWaitMax) * time.Second,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-VERSION="${TERRAFORM_VERSION:-1.15.5}"
+VERSION="${TERRAFORM_VERSION:-1.16.7}"
 VERSION="${VERSION#v}"
 
 if [[ -n $(which terraform) && "$(terraform --version | sed 1q | cut -f2 -d" " | cut -c2-)" == "$VERSION" ]]; then

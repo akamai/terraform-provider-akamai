@@ -15,6 +15,7 @@ import (
 )
 
 func TestFilterMatchTarget(t *testing.T) {
+	t.Parallel()
 	logger := akalog.NOPLogger()
 
 	targets := buildMatchTargetsResponse(t, `{
@@ -31,6 +32,7 @@ func TestFilterMatchTarget(t *testing.T) {
 	// sequence is part of the match_target JSON written to state, so it must survive the conversion
 	// of a list item into the single-GET response for both API and website targets.
 	t.Run("found_in_api_targets", func(t *testing.T) {
+		t.Parallel()
 		result, err := filterMatchTarget(targets, 101, logger)
 		require.NoError(t, err)
 		require.NotNil(t, result)
@@ -39,6 +41,7 @@ func TestFilterMatchTarget(t *testing.T) {
 	})
 
 	t.Run("found_in_website_targets", func(t *testing.T) {
+		t.Parallel()
 		result, err := filterMatchTarget(targets, 202, logger)
 		require.NoError(t, err)
 		require.NotNil(t, result)
@@ -47,6 +50,7 @@ func TestFilterMatchTarget(t *testing.T) {
 	})
 
 	t.Run("not_found_in_either", func(t *testing.T) {
+		t.Parallel()
 		result, err := filterMatchTarget(targets, 999, logger)
 		assert.Nil(t, result)
 		assert.ErrorIs(t, err, ErrMatchTargetNotFound)
@@ -54,8 +58,8 @@ func TestFilterMatchTarget(t *testing.T) {
 }
 
 func TestGetMatchTarget_CacheMiss_APITarget(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	client := edgegrid.NewTestClient()
 	configID, version, targetID := int64(6001), int64(1), 101
@@ -70,18 +74,18 @@ func TestGetMatchTarget_CacheMiss_APITarget(t *testing.T) {
 		ConfigID: configID, ConfigVersion: version,
 	}).Return(listResp, nil).Once()
 
-	result, err := getMatchTarget(context.Background(), configID, version, targetID, newTestMeta(client))
+	result, err := getMatchTarget(context.Background(), configID, version, targetID, newTestMeta(client, testCache))
 	require.NoError(t, err)
 	assert.Equal(t, "api", result.Type)
 
 	cached := &appsec.GetMatchTargetsResponse{}
-	assert.NoError(t, cache.Get(cache.BucketName(SubproviderName), fmt.Sprintf("getMatchTargets:%d:%d", configID, version), cached))
+	assert.NoError(t, testCache.Get(cache.BucketName(SubproviderName), fmt.Sprintf("getMatchTargets:%d:%d", configID, version), cached))
 	client.APPSEC.AssertExpectations(t)
 }
 
 func TestGetMatchTarget_CacheMiss_WebsiteTarget(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	client := edgegrid.NewTestClient()
 	configID, version, targetID := int64(6002), int64(2), 202
@@ -96,15 +100,15 @@ func TestGetMatchTarget_CacheMiss_WebsiteTarget(t *testing.T) {
 		ConfigID: configID, ConfigVersion: version,
 	}).Return(listResp, nil).Once()
 
-	result, err := getMatchTarget(context.Background(), configID, version, targetID, newTestMeta(client))
+	result, err := getMatchTarget(context.Background(), configID, version, targetID, newTestMeta(client, testCache))
 	require.NoError(t, err)
 	assert.Equal(t, "website", result.Type)
 	client.APPSEC.AssertExpectations(t)
 }
 
 func TestGetMatchTarget_CacheHit(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	client := edgegrid.NewTestClient()
 	configID, version, targetID := int64(6003), int64(3), 303
@@ -115,18 +119,18 @@ func TestGetMatchTarget_CacheHit(t *testing.T) {
 			"websiteTargets": []
 		}
 	}`)
-	require.NoError(t, cache.Set(cache.BucketName(SubproviderName), fmt.Sprintf("getMatchTargets:%d:%d", configID, version), cached))
+	require.NoError(t, testCache.Set(cache.BucketName(SubproviderName), fmt.Sprintf("getMatchTargets:%d:%d", configID, version), cached))
 
-	result, err := getMatchTarget(context.Background(), configID, version, targetID, newTestMeta(client))
+	result, err := getMatchTarget(context.Background(), configID, version, targetID, newTestMeta(client, testCache))
 	require.NoError(t, err)
 	assert.Equal(t, "api", result.Type)
 	client.APPSEC.AssertExpectations(t)
 }
 
 func TestGetMatchTarget_CacheDisabled(t *testing.T) {
-	clearCache()
-	defer clearCache()
-	cache.Enable(false)
+	t.Parallel()
+	testCache := newTestCache(t)
+	testCache.Enable(false)
 
 	client := edgegrid.NewTestClient()
 	configID, version, targetID := int64(6004), int64(4), 404
@@ -135,30 +139,30 @@ func TestGetMatchTarget_CacheDisabled(t *testing.T) {
 		ConfigID: configID, ConfigVersion: version, TargetID: targetID,
 	}).Return(&appsec.GetMatchTargetResponse{Type: "website"}, nil).Once()
 
-	result, err := getMatchTarget(context.Background(), configID, version, targetID, newTestMeta(client))
+	result, err := getMatchTarget(context.Background(), configID, version, targetID, newTestMeta(client, testCache))
 	require.NoError(t, err)
 	assert.Equal(t, "website", result.Type)
 	client.APPSEC.AssertExpectations(t)
 }
 
 func TestGetMatchTarget_InvalidationForcesFreshFetch(t *testing.T) {
-	clearCache()
-	defer clearCache()
+	t.Parallel()
+	testCache := newTestCache(t)
 
 	client := edgegrid.NewTestClient()
 	configID, version, targetID := int64(6006), int64(6), 606
 
 	stale := buildMatchTargetsResponse(t, `{"matchTargets":{"apiTargets":[{"targetId":606,"type":"api","apis":[{"id":1,"name":"stale-api"}]}],"websiteTargets":[]}}`)
-	require.NoError(t, cache.Set(cache.BucketName(SubproviderName), fmt.Sprintf("getMatchTargets:%d:%d", configID, version), stale))
+	require.NoError(t, testCache.Set(cache.BucketName(SubproviderName), fmt.Sprintf("getMatchTargets:%d:%d", configID, version), stale))
 
-	invalidateMatchTargetCache(configID, version, akalog.NOPLogger())
+	invalidateMatchTargetCache(configID, version, akalog.NOPLogger(), testCache)
 
 	fresh := buildMatchTargetsResponse(t, `{"matchTargets":{"apiTargets":[{"targetId":606,"type":"api","apis":[{"id":2,"name":"fresh-api"}]}],"websiteTargets":[]}}`)
 	client.APPSEC.On("GetMatchTargets", mock.Anything, appsec.GetMatchTargetsRequest{
 		ConfigID: configID, ConfigVersion: version,
 	}).Return(fresh, nil).Once()
 
-	result, err := getMatchTarget(context.Background(), configID, version, targetID, newTestMeta(client))
+	result, err := getMatchTarget(context.Background(), configID, version, targetID, newTestMeta(client, testCache))
 	require.NoError(t, err)
 	assert.Equal(t, "api", result.Type)
 	require.Len(t, result.Apis, 1)

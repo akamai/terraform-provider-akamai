@@ -83,7 +83,7 @@ func resourceSlowPostProtectionSettingCreate(ctx context.Context, d *schema.Reso
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "slowpostSettings", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "slowpostSettings", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -143,7 +143,7 @@ func resourceSlowPostProtectionSettingRead(ctx context.Context, d *schema.Resour
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getLatestConfigVersion(ctx, configID, client)
+	version, err := getLatestConfigVersion(ctx, configID, client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -200,7 +200,7 @@ func resourceSlowPostProtectionSettingUpdate(ctx context.Context, d *schema.Reso
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "slowpostSettings", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "slowpostSettings", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -255,7 +255,7 @@ func resourceSlowPostProtectionSettingDelete(ctx context.Context, d *schema.Reso
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	version, err := getModifiableConfigVersion(ctx, configID, "slowpostSettings", client)
+	version, err := getModifiableConfigVersion(ctx, configID, "slowpostSettings", client, meta.Cache())
 	if err != nil {
 		return diag.FromErr(err)
 	}
